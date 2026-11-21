@@ -28,6 +28,19 @@
     <string name="cd_obd_icon">Engine OBD2 telemetry</string>
     <string name="cd_road_intel_icon">Road surface intelligence</string>
     <string name="cd_env_health_icon">Environmental sensors and device diagnostics</string>
-    <string name="fgs_channel_name">RoadEye Telemetry Stream</string>
-    <string name="fgs_notification_title">RoadEye Nexus Streaming</string>
+    <string name="fgs_channel_name">RoadEye Live Island</string>
+    <string name="fgs_channel_desc">Real-time speed, OBD-II, GNSS, and road safety updates while telemetry is active</string>
+    <string name="safety_alert_channel_name">RoadEye Safety Alerts</string>
+    <string name="safety_alert_channel_desc">Immediate hazard alerts for potholes, collision risks, and sensor disconnections</string>
+    <string name="fgs_notification_title">RoadEye Live Island</string>
+    <string name="live_island_action_stop">Stop</string>
+    <string name="live_island_action_record">Record</string>
+    <string name="live_island_action_stop_record">Stop Log</string>
+    <string name="live_island_action_acknowledge">Acknowledge</string>
+    <string name="live_island_expand_cd">Expand RoadEye Live Island</string>
+    <string name="live_island_collapse_cd">Collapse RoadEye Live Island</string>
+    <string name="live_island_icon_cd">RoadEye Live Island status indicator</string>
+    <string name="live_island_enable_notifications">Enable Notifications</string>
+    <string name="live_island_enable_promoted">Allow Live Updates</string>
+    <string name="live_island_battery_settings">Battery Settings</string>
 </resources>

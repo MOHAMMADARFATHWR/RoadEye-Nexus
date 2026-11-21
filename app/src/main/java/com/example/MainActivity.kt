@@ -13,6 +13,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.AnticipateInterpolator
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,11 +61,15 @@ import com.example.ui.theme.RoadEyeNexusTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: RoadEyeViewModel by viewModels()
+    private var liveIslandExpanded by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         lifecycle.addObserver(viewModel)
+        if (intent?.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false) == true) {
+            liveIslandExpanded = true
+        }
 
         splashScreen.setKeepOnScreenCondition { !viewModel.isInitialReady.value }
         splashScreen.setOnExitAnimationListener { splashScreenView ->
@@ -150,8 +155,23 @@ class MainActivity : ComponentActivity() {
                     onViewLastTripSummary = viewModel::viewLastTripSummary,
                     onExportStatsJson = { viewModel.exportAndShareSessionJson(uiState.activeTripSummary) },
                     onExportAllTripsJson = viewModel::exportAllTripHistoryJson,
+                    liveIslandExpanded = liveIslandExpanded,
+                    onToggleLiveIslandExpanded = { liveIslandExpanded = !liveIslandExpanded },
+                    onLiveIslandEnabledChanged = viewModel::setLiveIslandEnabled,
+                    onAcknowledgeLiveIslandAlert = viewModel::acknowledgeLiveIslandAlert,
+                    onOpenNotificationSettings = { openNotificationSettings() },
+                    onOpenPromotedSettings = { openPromotedNotificationSettings() },
+                    onOpenBatterySettings = { openBatteryOptimizationSettings() },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false)) {
+            liveIslandExpanded = true
         }
     }
 
@@ -160,6 +180,27 @@ class MainActivity : ComponentActivity() {
             data = Uri.fromParts("package", packageName, null)
         }
         startActivity(intent)
+    }
+
+    private fun openNotificationSettings() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            startActivity(intent)
+        }.onFailure { openAppSettings() }
+    }
+
+    private fun openPromotedNotificationSettings() {
+        runCatching {
+            startActivity(viewModel.createPromotedNotificationSettingsIntent())
+        }.onFailure { openNotificationSettings() }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        runCatching {
+            startActivity(viewModel.createBatteryOptimizationSettingsIntent())
+        }.onFailure { openAppSettings() }
     }
 
     private fun shareLatestRecording() {
@@ -213,9 +254,20 @@ fun RoadEyeCockpitScreen(
     onViewLastTripSummary: () -> Unit = {},
     onExportStatsJson: () -> Unit = {},
     onExportAllTripsJson: () -> Unit = {},
+    liveIslandExpanded: Boolean = false,
+    onToggleLiveIslandExpanded: () -> Unit = {},
+    onLiveIslandEnabledChanged: (Boolean) -> Unit = {},
+    onAcknowledgeLiveIslandAlert: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onOpenPromotedSettings: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var showDevicePicker by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = liveIslandExpanded) {
+        onToggleLiveIslandExpanded()
+    }
 
     val requiredPermissions = remember {
         buildList {
@@ -242,6 +294,22 @@ fun RoadEyeCockpitScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
         onPermissionsUpdated()
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        onPermissionsUpdated()
+    }
+
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !uiState.hardware.hasNotificationPermission
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onOpenNotificationSettings()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -271,13 +339,45 @@ fun RoadEyeCockpitScreen(
         ) {
             val isWideLayout = maxWidth >= 700.dp
 
-            LazyColumn(
+            Column(
                 modifier = Modifier
                     .widthIn(max = 980.dp)
                     .fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (uiState.settings.liveIslandEnabled) {
+                    RoadEyeLiveIsland(
+                        state = uiState.liveIslandState,
+                        capabilities = uiState.liveIslandCapabilities,
+                        expanded = liveIslandExpanded,
+                        onToggleExpanded = onToggleLiveIslandExpanded,
+                        onAcknowledgeAlert = onAcknowledgeLiveIslandAlert,
+                        onToggleRecording = onToggleRecording,
+                        onStopStream = {
+                            if (uiState.streamerStatus.isStreaming) {
+                                onToggleStream()
+                            }
+                        },
+                        onRequestNotificationPermission = requestNotificationPermission,
+                        onOpenPromotedSettings = onOpenPromotedSettings,
+                        onOpenBatterySettings = onOpenBatterySettings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                    )
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (uiState.settings.liveIslandEnabled) 8.dp else 16.dp,
+                        bottom = 16.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                 item(key = "header") {
                     CockpitHeaderBanner(
                         streamerStatus = uiState.streamerStatus,
@@ -495,11 +595,16 @@ fun RoadEyeCockpitScreen(
                                     onShareLatestRecording = onShareLatestRecording,
                                     onExportStatsJson = onExportStatsJson,
                                     onExportAllTripsJson = onExportAllTripsJson,
+                                    onLiveIslandEnabledChanged = onLiveIslandEnabledChanged,
+                                    onRequestNotificationPermission = requestNotificationPermission,
+                                    onOpenPromotedSettings = onOpenPromotedSettings,
+                                    onOpenBatterySettings = onOpenBatterySettings,
                                 )
                             }
                         }
                     }
                 }
+            }
             }
         }
         }

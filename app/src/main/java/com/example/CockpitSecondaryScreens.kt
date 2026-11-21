@@ -276,6 +276,10 @@ fun SettingsAndCalibrationPanel(
     onShareLatestRecording: () -> Unit,
     onExportStatsJson: () -> Unit = {},
     onExportAllTripsJson: () -> Unit = {},
+    onLiveIslandEnabledChanged: (Boolean) -> Unit = {},
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenPromotedSettings: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -412,6 +416,15 @@ fun SettingsAndCalibrationPanel(
                 )
             }
         }
+
+        LiveIslandSettingsCard(
+            liveIslandEnabled = uiState.settings.liveIslandEnabled,
+            capabilities = uiState.liveIslandCapabilities,
+            onLiveIslandEnabledChanged = onLiveIslandEnabledChanged,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onOpenPromotedSettings = onOpenPromotedSettings,
+            onOpenBatterySettings = onOpenBatterySettings,
+        )
 
         HudCard(
             title = "IMU ZERO-OFFSET CALIBRATION",

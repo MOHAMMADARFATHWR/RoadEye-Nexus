@@ -10,7 +10,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -32,6 +34,8 @@ class TelemetrySessionController private constructor(context: Context) {
     val sessionRecorder = SessionRecorder(appContext)
     val tripStatisticsService = TripStatisticsService()
     val tripExportRepository = TripStatisticsExportRepository(appContext)
+    val liveIslandMapper = LiveIslandStateMapper()
+    val liveIslandNotificationManager = LiveIslandNotificationManager(appContext)
     val udpStreamer = UdpTelemetryStreamer(
         context = appContext,
         stateHolder = stateHolder,
@@ -43,6 +47,23 @@ class TelemetrySessionController private constructor(context: Context) {
 
     private val _isCalibrating = MutableStateFlow(false)
     val isCalibrating: StateFlow<Boolean> = _isCalibrating.asStateFlow()
+
+    private val _liveIslandState = MutableStateFlow(LiveIslandState())
+    val liveIslandState: StateFlow<LiveIslandState> = _liveIslandState.asStateFlow()
+
+    private val _liveIslandCapabilities = MutableStateFlow(
+        liveIslandNotificationManager.inspectCapabilities(),
+    )
+    val liveIslandCapabilities: StateFlow<LiveIslandCapabilities> =
+        _liveIslandCapabilities.asStateFlow()
+
+    private val liveIslandRefreshSignal = MutableStateFlow(0L)
+
+    @Volatile
+    private var userDismissedSessionNotification = false
+
+    @Volatile
+    private var foregroundServiceError: String? = null
 
     @Volatile
     private var isSensorsActive = false
@@ -81,6 +102,44 @@ class TelemetrySessionController private constructor(context: Context) {
                 syncAudioCaptureState()
             }
         }
+        controllerScope.launch(Dispatchers.Default) {
+            val stalenessTicker = flow {
+                emit(0L)
+                while (true) {
+                    delay(1_000L)
+                    emit(System.currentTimeMillis())
+                }
+            }
+            combine(
+                stateHolder.stateFlow,
+                udpStreamer.status,
+                sessionRecorder.status,
+                stalenessTicker,
+                liveIslandRefreshSignal,
+            ) { snapshot, streamer, recording, _, _ ->
+                liveIslandMapper.map(
+                    snapshot = snapshot,
+                    streamerStatus = streamer,
+                    recordingStatus = recording,
+                    hardware = currentHardwareSnapshot(),
+                    lastTelemetryUpdateMs = stateHolder.lastUpdatedAtMs(),
+                    nowMs = System.currentTimeMillis(),
+                )
+            }.collect { mapped ->
+                _liveIslandState.value = mapped
+            }
+        }
+    }
+
+    private fun currentHardwareSnapshot(): HardwarePermissionsState {
+        return HardwarePermissionsState(
+            isBluetoothSupported = obd2Manager.isBluetoothSupported(),
+            isBluetoothEnabled = obd2Manager.isBluetoothEnabled(),
+            hasBluetoothPermission = obd2Manager.hasConnectPermission(),
+            hasLocationPermission = sensorManager.hasLocationPermission(),
+            hasAudioPermission = audioManager.hasAudioPermission(),
+            hasNotificationPermission = liveIslandNotificationManager.hasNotificationPermission(),
+        )
     }
 
     fun startSensors() {
@@ -88,6 +147,7 @@ class TelemetrySessionController private constructor(context: Context) {
         sensorManager.start()
         deviceDiagnosticsManager.start()
         syncAudioCaptureState()
+        refreshLiveIslandCapabilities()
     }
 
     fun stopSensors() {
@@ -102,6 +162,65 @@ class TelemetrySessionController private constructor(context: Context) {
     fun onPermissionsUpdated() {
         sensorManager.startLocationUpdates()
         syncAudioCaptureState()
+        refreshLiveIslandCapabilities()
+        liveIslandRefreshSignal.value = System.currentTimeMillis()
+    }
+
+    fun refreshLiveIslandCapabilities() {
+        _liveIslandCapabilities.value = liveIslandNotificationManager.inspectCapabilities(
+            userDismissed = userDismissedSessionNotification,
+            serviceError = foregroundServiceError,
+        )
+    }
+
+    fun acknowledgeLiveIslandAlert() {
+        liveIslandMapper.acknowledgeActiveAlert()
+        liveIslandNotificationManager.cancelSafetyAlert()
+        liveIslandRefreshSignal.value = System.currentTimeMillis()
+    }
+
+    fun onLiveIslandNotificationDismissed() {
+        userDismissedSessionNotification = true
+        refreshLiveIslandCapabilities()
+    }
+
+    fun resetLiveIslandDismissal() {
+        userDismissedSessionNotification = false
+        refreshLiveIslandCapabilities()
+    }
+
+    fun isLiveIslandNotificationDismissed(): Boolean = userDismissedSessionNotification
+
+    fun reportForegroundServiceError(message: String?) {
+        foregroundServiceError = message
+        refreshLiveIslandCapabilities()
+    }
+
+    fun currentLiveIslandStateForService(
+        fallbackEndpoint: String?,
+        fallbackRateHz: Int,
+    ): LiveIslandState {
+        val current = _liveIslandState.value
+        if (current.isActive) return current
+        val streamer = udpStreamer.status.value.let { existing ->
+            if (existing.isStreaming) {
+                existing
+            } else {
+                existing.copy(
+                    isStreaming = true,
+                    effectiveHz = fallbackRateHz.coerceAtLeast(1),
+                    targetEndpoint = fallbackEndpoint.orEmpty(),
+                )
+            }
+        }
+        return liveIslandMapper.map(
+            snapshot = stateHolder.snapshot(),
+            streamerStatus = streamer,
+            recordingStatus = sessionRecorder.status.value,
+            hardware = currentHardwareSnapshot(),
+            lastTelemetryUpdateMs = stateHolder.lastUpdatedAtMs(),
+            nowMs = System.currentTimeMillis(),
+        )
     }
 
     private fun syncAudioCaptureState() {
@@ -117,6 +236,9 @@ class TelemetrySessionController private constructor(context: Context) {
     fun startStreaming(targetIp: String, targetPort: Int, deviceId: String, rateHz: Int) {
         recordingStatsJob?.cancel()
         recordingStatsJob = null
+        userDismissedSessionNotification = false
+        foregroundServiceError = null
+        liveIslandMapper.resetSession()
         tripStatisticsService.startSession(
             sessionId = deviceId,
             sessionLabel = "UDP ${rateHz}Hz → $targetIp:$targetPort",
@@ -129,23 +251,39 @@ class TelemetrySessionController private constructor(context: Context) {
             deviceId = deviceId,
             rateHz = rateHz,
         )
-        TelemetryForegroundService.start(
+        val serviceError = TelemetryForegroundService.start(
             context = appContext,
             endpoint = "$targetIp:$targetPort",
             rateHz = rateHz,
         )
+        reportForegroundServiceError(serviceError)
+        liveIslandRefreshSignal.value = System.currentTimeMillis()
     }
 
     fun stopStreaming() {
+        stopStreamingInternal(stopService = true)
+    }
+
+    internal fun stopStreamingFromService() {
+        stopStreamingInternal(stopService = false)
+    }
+
+    private fun stopStreamingInternal(stopService: Boolean) {
         udpStreamer.stop()
         sensorManager.setHighRateMode(false)
-        TelemetryForegroundService.stop(appContext)
+        liveIslandNotificationManager.cancelSafetyAlert()
+        if (stopService) {
+            TelemetryForegroundService.stop(appContext)
+        }
         if (tripStatisticsService.isSessionActive.value) {
             val summary = tripStatisticsService.endSession()
             controllerScope.launch {
                 tripExportRepository.saveCompletedSession(summary)
             }
         }
+        userDismissedSessionNotification = false
+        refreshLiveIslandCapabilities()
+        liveIslandRefreshSignal.value = System.currentTimeMillis()
     }
 
     fun connectObd2(device: PairedBluetoothDevice) {
@@ -206,6 +344,7 @@ class TelemetrySessionController private constructor(context: Context) {
                 }
             }
         }
+        liveIslandRefreshSignal.value = System.currentTimeMillis()
     }
 
     fun dismissTripSummary() {

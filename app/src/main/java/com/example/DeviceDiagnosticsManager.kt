@@ -54,10 +54,12 @@ class DeviceDiagnosticsManager(
 
     @Suppress("DEPRECATION")
     private fun sampleAndPublish() {
-        val batteryIntent = appContext.registerReceiver(
-            null,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-        )
+        val batteryIntent = runCatching {
+            appContext.registerReceiver(
+                null,
+                IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+            )
+        }.getOrNull()
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val batteryPct = if (level >= 0 && scale > 0) ((level * 100) / scale) else 100

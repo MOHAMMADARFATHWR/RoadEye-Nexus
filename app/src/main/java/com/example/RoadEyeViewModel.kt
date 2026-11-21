@@ -42,6 +42,7 @@ data class HardwarePermissionsState(
     val hasBluetoothPermission: Boolean = false,
     val hasLocationPermission: Boolean = false,
     val hasAudioPermission: Boolean = false,
+    val hasNotificationPermission: Boolean = true,
 )
 
 data class CockpitUiState(
@@ -62,6 +63,8 @@ data class CockpitUiState(
     val lastTripSummary: TripStatisticsSummary? = null,
     val tripExportState: TripExportState = TripExportState(),
     val isExportingTripJson: Boolean = false,
+    val liveIslandState: LiveIslandState = LiveIslandState(),
+    val liveIslandCapabilities: LiveIslandCapabilities = LiveIslandCapabilities(),
 )
 
 private data class InputDraftState(
@@ -106,6 +109,8 @@ class RoadEyeViewModel(application: Application) :
         controller.tripStatisticsService.lastCompletedSummary,
         controller.tripExportRepository.exportStateFlow,
         _isExportingTripJson,
+        controller.liveIslandState,
+        controller.liveIslandCapabilities,
     ) { values ->
         val draft = values[0] as InputDraftState
         val settings = values[1] as TelemetrySettings
@@ -119,6 +124,8 @@ class RoadEyeViewModel(application: Application) :
         val lastSummary = values[9] as TripStatisticsSummary?
         val exportState = values[10] as TripExportState
         val exportingJson = values[11] as Boolean
+        val liveIsland = values[12] as LiveIslandState
+        val liveIslandCaps = values[13] as LiveIslandCapabilities
 
         CockpitUiState(
             hudMode = draft.hudMode,
@@ -138,11 +145,16 @@ class RoadEyeViewModel(application: Application) :
             lastTripSummary = lastSummary ?: exportState.latestSummary,
             tripExportState = exportState,
             isExportingTripJson = exportingJson,
+            liveIslandState = liveIsland,
+            liveIslandCapabilities = liveIslandCaps,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = CockpitUiState(hardware = hardwareState.value),
+        initialValue = CockpitUiState(
+            hardware = hardwareState.value,
+            liveIslandCapabilities = controller.liveIslandCapabilities.value,
+        ),
     )
 
     init {
@@ -213,6 +225,20 @@ class RoadEyeViewModel(application: Application) :
         viewModelScope.launch { prefsRepo.setAcousticSensingEnabled(enabled) }
     }
 
+    fun setLiveIslandEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setLiveIslandEnabled(enabled) }
+    }
+
+    fun acknowledgeLiveIslandAlert() {
+        controller.acknowledgeLiveIslandAlert()
+    }
+
+    fun createPromotedNotificationSettingsIntent() =
+        controller.liveIslandNotificationManager.createPromotedNotificationSettingsIntent()
+
+    fun createBatteryOptimizationSettingsIntent() =
+        controller.liveIslandNotificationManager.createBatteryOptimizationSettingsIntent()
+
     fun toggleStreaming() {
         val current = uiState.value
         if (current.streamerStatus.isStreaming) {
@@ -251,6 +277,7 @@ class RoadEyeViewModel(application: Application) :
 
     fun refreshHardwareAndDevices() {
         hardwareState.value = readHardwareState()
+        controller.refreshLiveIslandCapabilities()
     }
 
     fun onPermissionsUpdated() {
@@ -387,6 +414,7 @@ class RoadEyeViewModel(application: Application) :
             hasBluetoothPermission = controller.obd2Manager.hasConnectPermission(),
             hasLocationPermission = controller.sensorManager.hasLocationPermission(),
             hasAudioPermission = controller.audioManager.hasAudioPermission(),
+            hasNotificationPermission = controller.liveIslandNotificationManager.hasNotificationPermission(),
         )
     }
 

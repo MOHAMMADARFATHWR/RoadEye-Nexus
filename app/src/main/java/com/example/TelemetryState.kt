@@ -501,6 +501,11 @@ class TelemetryStateHolder(
         }
     }
 
+    @Volatile
+    private var lastUpdateWallMs: Long = 0L
+
+    fun lastUpdatedAtMs(): Long = lastUpdateWallMs
+
     fun snapshot(
         timestampSec: Double = System.currentTimeMillis() / 1000.0,
         seq: Long = latestState.get().seq,
@@ -510,6 +515,7 @@ class TelemetryStateHolder(
 
     private fun updateState(transform: (TelemetrySnapshot) -> TelemetrySnapshot) {
         val updated = latestState.updateAndGet(transform)
+        lastUpdateWallMs = System.currentTimeMillis()
         _stateFlow.value = updated
     }
 }

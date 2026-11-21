@@ -1,11 +1,15 @@
 # RoadEye Nexus — ADAS Mobile Telemetry & OBD-II Bridge
 
-**RoadEye Nexus** is an Android Kotlin and Jetpack Compose telemetry cockpit for the **RoadEye V3 ADAS** platform (Android `minSdk 26`, `targetSdk 36`). It fuses smartphone inertial sensors, 5 Hz barometric pressure, `AudioRecord` ambient road-noise RMS, GNSS positioning, and Bluetooth ELM327 OBD-II powertrain data into checksummed UDP datagrams (`5005`), live animated visualizations, and end-of-session trip analytics.
+**RoadEye Nexus** is an Android Kotlin and Jetpack Compose telemetry cockpit for the **RoadEye V3 ADAS** platform (Android `minSdk 26`, `targetSdk 36`). It fuses smartphone inertial sensors, 5 Hz barometric pressure, `AudioRecord` ambient road-noise RMS, GNSS positioning, and Bluetooth ELM327 OBD-II powertrain data into checksummed UDP datagrams (`5005`), live animated visualizations, a real-time **RoadEye Live Island** (Android 16 Live Updates + ongoing notification fallback), and end-of-session trip analytics.
 
 ---
 
 ## Key Capabilities
 
+- **RoadEye Live Island & Safety Alerts (`RoadEyeLiveIsland`, `LiveIslandNotificationManager`, `LiveIslandStateMapper`)**:
+  - Minimal OLED-black in-app capsule displaying RoadEye identity, live speed (OBD-II prioritized with GNSS fallback), and connection/alert status, smoothly expanding into **Speed, RPM, GPS, OBD-II, Road Condition**, and quick **Record / Stop / Acknowledge** controls.
+  - Native **Android 16 (API 36+) Live Updates** (`Notification.ProgressStyle`, `EXTRA_REQUEST_PROMOTED_ONGOING`, `<= 7`-char critical status chips) with automatic **API 26–35 `BigTextStyle` ongoing notification fallback** and a dedicated high-priority safety-alert channel.
+  - Real-time safety detection for **pothole impacts**, **collision-risk deceleration** (`>= 0.65G` at `>= 15 km/h`), and **hardware disconnections** (OBD-II link drop, GNSS loss, UDP errors, stale telemetry `> 3.5s`), throttled to ~1.5 Hz (`650 ms`) for routine updates with immediate escalation (`200 ms` debounce) on hazards.
 - **Splash Launch & Edge-to-Edge Material 3 UI**:
   - Branded `androidx.core.splashscreen` (`Theme.RoadEyeNexus.Starting` + `installSplashScreen()`), `enableEdgeToEdge()`, safe-area insets, custom dark OLED cockpit theme, and bundled `Chakra Petch` / `JetBrains Mono` / `Inter` typography.
 - **High-Frequency Sensor Suite (`SensorTelemetryManager`, `SensorTelemetryData`)**:
@@ -34,10 +38,20 @@
 
 | Layer | Components |
 | --- | --- |
-| **UI & Visualizations** | `MainActivity`, `CockpitComponents`, `CockpitTelemetryVisuals`, `CockpitV2Cards`, `CockpitSecondaryScreens`, `TripSummaryOverlay` |
+| **UI & Visualizations** | `MainActivity`, `RoadEyeLiveIsland`, `CockpitComponents`, `CockpitTelemetryVisuals`, `CockpitV2Cards`, `CockpitSecondaryScreens`, `TripSummaryOverlay` |
+| **Live Island & Safety** | `LiveIslandSafetyEvent`, `LiveIslandStateMapper`, `LiveIslandNotificationManager` |
 | **State & Lifecycle** | `RoadEyeViewModel` (`DefaultLifecycleObserver`), `TelemetryState`, `TelemetrySessionController` |
 | **Sensors & Diagnostics** | `SensorTelemetryManager`, `SensorTelemetryData`, `AudioTelemetryManager`, `DeviceDiagnosticsManager`, `RoadConditionAnalyzer`, `Obd2BluetoothManager` |
 | **Network, Stats & Storage** | `UdpTelemetryClient`, `UdpTelemetryStreamer`, `TelemetryForegroundService`, `TripStatisticsService`, `TripStatisticsExportRepository`, `TelemetryPreferencesRepository`, `SessionRecorder` |
+
+---
+
+## RoadEye Live Island & Platform Compatibility
+
+### Delivery Modes & Vivo OriginOS Fallback
+- **Android 16+ (API 36+) & OriginOS 6+**: Declares `POST_PROMOTED_NOTIFICATIONS` and posts non-colorized, template-backed `Notification.ProgressStyle` ongoing notifications with `EXTRA_REQUEST_PROMOTED_ONGOING`, `setShortCriticalText` (`<= 7` chars such as `68kmh`, `!POTHL`, `!BRAKE`, `!OBD`, `!GPS`, `STALE`), and `setDeleteIntent` dismissal tracking. Users can manage promotion directly via **Setup → Live Island & Notifications → Enable Live Updates** (`Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS`).
+- **Android 8–15 (API 26–35) & Earlier Vivo OriginOS / FuntouchOS**: Vivo OriginOS Island / Atomic Island has no public third-party Android SDK without closed OEM partner onboarding; RoadEye Nexus intentionally avoids undocumented APIs, fabricated SDKs, package spoofing, and reflection, automatically falling back to a silent ongoing `NotificationCompat.BigTextStyle` foreground notification paired with the persistent in-app OLED Live Island capsule.
+- **Permissions & Lifecycle Resilience**: Requests `POST_NOTIFICATIONS` on Android 13+, guards against `ForegroundServiceStartNotAllowedException`, respects user notification dismissal for the active session, and links safely to system battery optimization settings (`Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`).
 
 ---
 
@@ -143,6 +157,11 @@ while True:
 # Build debug APK
 gradle :app:assembleDebug
 
-# Run JVM unit tests & Robolectric Compose UI test suite
+# Run JVM unit tests & Robolectric Compose/Service test suite
+# Includes LiveIslandUnitTest, LiveIslandRobolectricTest, ExampleUnitTest, and ExampleRobolectricTest
 gradle :app:testDebugUnitTest
 ```
+
+### On-Device Verification Notes
+- On Android 16+ (including OriginOS 6+), grant **Notifications** and enable **Live Updates** in **Setup → Live Island & Notifications**, then background an active stream to verify the status-bar chip, expandable metrics, notification actions (**Record / Stop Log**, **Acknowledge**, **Stop**), and swipe-dismiss suppression.
+- On Android 8–15 devices, verify the ongoing `BigTextStyle` notification fallback alongside the in-app OLED Live Island capsule.
