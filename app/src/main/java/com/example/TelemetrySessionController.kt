@@ -132,14 +132,16 @@ class TelemetrySessionController private constructor(context: Context) {
     }
 
     private fun currentHardwareSnapshot(): HardwarePermissionsState {
-        return HardwarePermissionsState(
-            isBluetoothSupported = obd2Manager.isBluetoothSupported(),
-            isBluetoothEnabled = obd2Manager.isBluetoothEnabled(),
-            hasBluetoothPermission = obd2Manager.hasConnectPermission(),
-            hasLocationPermission = sensorManager.hasLocationPermission(),
-            hasAudioPermission = audioManager.hasAudioPermission(),
-            hasNotificationPermission = liveIslandNotificationManager.hasNotificationPermission(),
-        )
+        return runCatching {
+            HardwarePermissionsState(
+                isBluetoothSupported = obd2Manager.isBluetoothSupported(),
+                isBluetoothEnabled = obd2Manager.isBluetoothEnabled(),
+                hasBluetoothPermission = obd2Manager.hasConnectPermission(),
+                hasLocationPermission = sensorManager.hasLocationPermission(),
+                hasAudioPermission = audioManager.hasAudioPermission(),
+                hasNotificationPermission = liveIslandNotificationManager.hasNotificationPermission(),
+            )
+        }.getOrDefault(HardwarePermissionsState())
     }
 
     fun startSensors() {

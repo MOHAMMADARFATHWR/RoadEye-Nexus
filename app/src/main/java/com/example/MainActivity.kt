@@ -67,42 +67,41 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         lifecycle.addObserver(viewModel)
-        if (intent?.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false) == true) {
+        val launchedFromLiveIsland =
+            intent?.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false) == true
+        if (launchedFromLiveIsland) {
             liveIslandExpanded = true
         }
 
-        splashScreen.setKeepOnScreenCondition { !viewModel.isInitialReady.value }
+        splashScreen.setKeepOnScreenCondition {
+            !launchedFromLiveIsland && !viewModel.isInitialReady.value
+        }
         splashScreen.setOnExitAnimationListener { splashScreenView ->
-            val iconScaleX = ObjectAnimator.ofFloat(
-                splashScreenView.iconView,
-                View.SCALE_X,
-                1f,
-                1.08f,
-            )
-            val iconScaleY = ObjectAnimator.ofFloat(
-                splashScreenView.iconView,
-                View.SCALE_Y,
-                1f,
-                1.08f,
-            )
-            val fadeOut = ObjectAnimator.ofFloat(
-                splashScreenView.view,
-                View.ALPHA,
-                1f,
-                0f,
-            )
-            val slideUp = ObjectAnimator.ofFloat(
-                splashScreenView.view,
-                View.TRANSLATION_Y,
-                0f,
-                -splashScreenView.view.height * 0.06f,
-            )
-            AnimatorSet().apply {
-                playTogether(iconScaleX, iconScaleY, fadeOut, slideUp)
-                interpolator = AnticipateInterpolator()
-                duration = 280L
-                doOnEnd { splashScreenView.remove() }
-                start()
+            try {
+                val rootView = splashScreenView.view
+                val iconView = runCatching { splashScreenView.iconView }.getOrNull()
+                if (launchedFromLiveIsland || iconView == null || rootView.height <= 0) {
+                    splashScreenView.remove()
+                    return@setOnExitAnimationListener
+                }
+                val iconScaleX = ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 1.08f)
+                val iconScaleY = ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 1.08f)
+                val fadeOut = ObjectAnimator.ofFloat(rootView, View.ALPHA, 1f, 0f)
+                val slideUp = ObjectAnimator.ofFloat(
+                    rootView,
+                    View.TRANSLATION_Y,
+                    0f,
+                    -rootView.height * 0.06f,
+                )
+                AnimatorSet().apply {
+                    playTogether(iconScaleX, iconScaleY, fadeOut, slideUp)
+                    interpolator = AnticipateInterpolator()
+                    duration = 280L
+                    doOnEnd { runCatching { splashScreenView.remove() } }
+                    start()
+                }
+            } catch (_: Throwable) {
+                runCatching { splashScreenView.remove() }
             }
         }
 
@@ -173,6 +172,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false)) {
             liveIslandExpanded = true
         }
+        viewModel.refreshHardwareAndDevices()
     }
 
     private fun openAppSettings() {

@@ -325,4 +325,48 @@ class LiveIslandRobolectricTest {
         assertFalse(expanded)
         composeRule.onNodeWithTag("live_island_expanded_body").assertDoesNotExist()
     }
+
+    @Test
+    fun `clicking live island notification resumes singleTask MainActivity without stopping active broadcast`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val activityInfo = app.packageManager.getActivityInfo(
+            android.content.ComponentName(app, MainActivity::class.java),
+            0,
+        )
+        assertEquals(android.content.pm.ActivityInfo.LAUNCH_SINGLE_TASK, activityInfo.launchMode)
+
+        val manager = LiveIslandNotificationManager(app)
+        val notification = manager.buildLiveIslandNotification(
+            LiveIslandState(isActive = true, speedKmh = 48, connectionBadge = "LIVE · 20HZ"),
+        )
+        val savedIntent = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(Intent.ACTION_MAIN, savedIntent.action)
+        assertTrue(savedIntent.hasCategory(Intent.CATEGORY_LAUNCHER))
+        assertTrue((savedIntent.flags and Intent.FLAG_ACTIVITY_NEW_TASK) != 0)
+        assertTrue((savedIntent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0)
+        assertTrue((savedIntent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0)
+        assertTrue((savedIntent.flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT) != 0)
+        assertTrue(savedIntent.getBooleanExtra(LiveIslandNotificationManager.EXTRA_EXPAND_LIVE_ISLAND, false))
+
+        val controller = TelemetrySessionController.getInstance(app)
+        controller.startStreaming("127.0.0.1", 5005, "RoadEye_Island_Resume", 20)
+        try {
+            assertTrue(controller.udpStreamer.status.value.isStreaming)
+
+            // Cold/warm launch from notification intent must not crash or stop streaming
+            val activityController = Robolectric.buildActivity(MainActivity::class.java, savedIntent)
+                .create()
+                .start()
+                .resume()
+            assertTrue(controller.udpStreamer.status.value.isStreaming)
+
+            // Subsequent tap delivers onNewIntent without disrupting broadcast
+            activityController.newIntent(savedIntent)
+            assertTrue(controller.udpStreamer.status.value.isStreaming)
+
+            activityController.pause().stop().destroy()
+        } finally {
+            controller.stopStreaming()
+        }
+    }
 }

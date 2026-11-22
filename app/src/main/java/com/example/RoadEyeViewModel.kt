@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 data class TripJsonSharePayload(
@@ -159,9 +160,19 @@ class RoadEyeViewModel(application: Application) :
 
     init {
         controller.startSensors()
-        viewModelScope.launch {
-            prefsRepo.settingsFlow.first()
+        if (controller.udpStreamer.status.value.isStreaming ||
+            controller.sessionRecorder.status.value.isRecording
+        ) {
             _isInitialReady.value = true
+        }
+        viewModelScope.launch {
+            try {
+                withTimeoutOrNull(800L) {
+                    prefsRepo.settingsFlow.first()
+                }
+            } finally {
+                _isInitialReady.value = true
+            }
         }
     }
 
