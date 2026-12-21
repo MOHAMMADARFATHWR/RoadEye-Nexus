@@ -43,4 +43,19 @@
     <string name="live_island_enable_notifications">Enable Notifications</string>
     <string name="live_island_enable_promoted">Allow Live Updates</string>
     <string name="live_island_battery_settings">Battery Settings</string>
+    <string name="cloud_panel_title">CLOUD FIRESTORE · RELATIONS</string>
+    <string name="cloud_panel_icon_cd">Firebase Firestore relational database sync</string>
+    <string name="cloud_btn_sync">Sync</string>
+    <string name="cloud_btn_refresh">Refresh</string>
+    <string name="cloud_delete_trip_cd">Delete trip and related records</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_sign_out">Sign out</string>
+    <string name="auth_subtitle">Sign in to sync your live telemetry trips, vehicles, and road safety events directly with Firebase Firestore.</string>
+    <string name="auth_security_note">Your data is strictly isolated to your Google account under /users/{uid}/ with server-enforced relational integrity rules.</string>
+    <string name="cloud_events_reset_title">SAFETY EVENTS RESET</string>
+    <string name="cloud_events_reset_button">Reset Events</string>
+    <string name="cloud_events_reset_dialog_title">Reset all safety events?</string>
+    <string name="cloud_events_reset_dialog_body">This removes all safety_events records for your signed-in account from Cloud Firestore and clears any queued or active session events. Trips, devices, vehicles, and frames are kept.</string>
+    <string name="cloud_events_reset_confirm">Reset</string>
+    <string name="cloud_events_reset_cancel">Cancel</string>
 </resources>

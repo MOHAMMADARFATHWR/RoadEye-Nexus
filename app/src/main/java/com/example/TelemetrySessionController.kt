@@ -34,6 +34,7 @@ class TelemetrySessionController private constructor(context: Context) {
     val sessionRecorder = SessionRecorder(appContext)
     val tripStatisticsService = TripStatisticsService()
     val tripExportRepository = TripStatisticsExportRepository(appContext)
+    val cloudRelationRepository = FirestoreRelationRepository(appContext)
     val liveIslandMapper = LiveIslandStateMapper()
     val liveIslandNotificationManager = LiveIslandNotificationManager(appContext)
     val udpStreamer = UdpTelemetryStreamer(
@@ -42,6 +43,7 @@ class TelemetrySessionController private constructor(context: Context) {
         sessionRecorder = sessionRecorder,
         onSnapshotSampled = { snapshot, sampleTimeMs ->
             tripStatisticsService.recordSnapshot(snapshot, sampleTimeMs)
+            recordRelationalFrameIfDue(snapshot, sampleTimeMs)
         },
     )
 
@@ -74,15 +76,36 @@ class TelemetrySessionController private constructor(context: Context) {
     @Volatile
     private var recordingStatsJob: Job? = null
 
+    private val relationLock = Any()
+    private val activeSafetyEvents = linkedMapOf<String, SafetyEventRecord>()
+    private val activeTelemetryFrames = mutableListOf<TelemetryFrameRecord>()
+    private var lastFrameCaptureMs: Long = 0L
+    private var activeRelationalDeviceId: String = TelemetrySnapshot.DEFAULT_DEVICE_ID
+    private var activeRelationalStartMs: Long = 0L
+    @Volatile
+    private var lastKnownObdName: String = ""
+    @Volatile
+    private var lastKnownObdAddress: String = ""
+
     init {
         stateHolder.updateAudioAvailability(audioManager.hasAudioPermission())
         controllerScope.launch {
             val exportState = tripExportRepository.exportStateFlow.first()
             tripStatisticsService.restoreLastCompletedSummary(exportState.latestSummary)
         }
+        cloudRelationRepository.onEventsResetListener = {
+            synchronized(relationLock) {
+                activeSafetyEvents.clear()
+            }
+        }
+        controllerScope.launch {
+            cloudRelationRepository.loadPersistedState()
+        }
         controllerScope.launch {
             preferencesRepository.settingsFlow.collect { settings ->
                 acousticSensingEnabled = settings.acousticSensingEnabled
+                lastKnownObdName = settings.lastObdDeviceName
+                lastKnownObdAddress = settings.lastObdDeviceAddress
                 sensorManager.setCalibrationOffsets(
                     accelBiasX = settings.accelBiasX,
                     accelBiasY = settings.accelBiasY,
@@ -127,6 +150,9 @@ class TelemetrySessionController private constructor(context: Context) {
                 )
             }.collect { mapped ->
                 _liveIslandState.value = mapped
+                if (mapped.isActive && mapped.safetyEvent !is SafetyEvent.None) {
+                    recordRelationalSafetyEvent(mapped.safetyEvent, stateHolder.snapshot())
+                }
             }
         }
     }
@@ -241,9 +267,12 @@ class TelemetrySessionController private constructor(context: Context) {
         userDismissedSessionNotification = false
         foregroundServiceError = null
         liveIslandMapper.resetSession()
+        val startMs = System.currentTimeMillis()
+        beginRelationalSession(deviceId, startMs)
         tripStatisticsService.startSession(
             sessionId = deviceId,
             sessionLabel = "UDP ${rateHz}Hz → $targetIp:$targetPort",
+            startTimeMs = startMs,
         )
         sensorManager.setHighRateMode(rateHz >= 50)
         startSensors()
@@ -279,8 +308,10 @@ class TelemetrySessionController private constructor(context: Context) {
         }
         if (tripStatisticsService.isSessionActive.value) {
             val summary = tripStatisticsService.endSession()
+            val bundle = finalizeRelationalBundle(summary)
             controllerScope.launch {
                 tripExportRepository.saveCompletedSession(summary)
+                cloudRelationRepository.enqueueAndSyncTrip(bundle)
             }
         }
         userDismissedSessionNotification = false
@@ -325,28 +356,145 @@ class TelemetrySessionController private constructor(context: Context) {
             recordingStatsJob = null
             if (!udpStreamer.status.value.isStreaming && tripStatisticsService.isSessionActive.value) {
                 val summary = tripStatisticsService.endSession()
+                val bundle = finalizeRelationalBundle(summary)
                 controllerScope.launch {
                     tripExportRepository.saveCompletedSession(summary)
+                    cloudRelationRepository.enqueueAndSyncTrip(bundle)
                 }
             }
         } else {
             sessionRecorder.startNewSession()
             if (!udpStreamer.status.value.isStreaming && !tripStatisticsService.isSessionActive.value) {
                 val deviceId = stateHolder.stateFlow.value.deviceId
+                val startMs = System.currentTimeMillis()
+                beginRelationalSession(deviceId, startMs)
                 tripStatisticsService.startSession(
                     sessionId = deviceId,
                     sessionLabel = "Local JSONL Recording",
+                    startTimeMs = startMs,
                 )
                 recordingStatsJob?.cancel()
                 recordingStatsJob = controllerScope.launch {
                     while (isActive && sessionRecorder.status.value.isRecording && !udpStreamer.status.value.isStreaming) {
-                        tripStatisticsService.recordSnapshot(stateHolder.snapshot())
+                        val snap = stateHolder.snapshot()
+                        val nowMs = System.currentTimeMillis()
+                        tripStatisticsService.recordSnapshot(snap, nowMs)
+                        recordRelationalFrameIfDue(snap, nowMs)
                         delay(100L)
                     }
                 }
             }
         }
         liveIslandRefreshSignal.value = System.currentTimeMillis()
+    }
+
+    fun bindCloudUser(uid: String, email: String?) {
+        controllerScope.launch {
+            val deviceId = runCatching { preferencesRepository.settingsFlow.first().deviceId }
+                .getOrDefault(stateHolder.stateFlow.value.deviceId)
+                .ifBlank { TelemetrySnapshot.DEFAULT_DEVICE_ID }
+            cloudRelationRepository.bindUser(uid, email, deviceId)
+        }
+    }
+
+    fun onCloudSignOut() {
+        cloudRelationRepository.onSignedOut()
+    }
+
+    fun syncCloudQueue() {
+        controllerScope.launch {
+            val deviceId = runCatching { preferencesRepository.settingsFlow.first().deviceId }
+                .getOrDefault(stateHolder.stateFlow.value.deviceId)
+                .ifBlank { TelemetrySnapshot.DEFAULT_DEVICE_ID }
+            cloudRelationRepository.flushPendingQueue(deviceId)
+        }
+    }
+
+    fun refreshCloudRelations() {
+        controllerScope.launch {
+            cloudRelationRepository.refreshFromFirestore()
+        }
+    }
+
+    fun deleteCloudTrip(tripId: String) {
+        controllerScope.launch {
+            cloudRelationRepository.deleteTripCascade(tripId)
+        }
+    }
+
+    fun resetCloudSafetyEvents() {
+        controllerScope.launch {
+            cloudRelationRepository.resetAllSafetyEvents()
+        }
+    }
+
+    fun setEventsAutoResetInterval(interval: EventAutoResetInterval) {
+        controllerScope.launch {
+            cloudRelationRepository.setEventsAutoResetInterval(interval)
+        }
+    }
+
+    private fun beginRelationalSession(deviceId: String, startMs: Long) {
+        synchronized(relationLock) {
+            activeRelationalDeviceId = RelationMapper.sanitizeKeySegment(deviceId)
+            activeRelationalStartMs = startMs
+            activeSafetyEvents.clear()
+            activeTelemetryFrames.clear()
+            lastFrameCaptureMs = 0L
+        }
+    }
+
+    private fun recordRelationalSafetyEvent(event: SafetyEvent, snapshot: TelemetrySnapshot) {
+        synchronized(relationLock) {
+            if (activeSafetyEvents.size >= MAX_SESSION_EVENTS) return
+            val provisionalTripId = "trip_${activeRelationalDeviceId}_${activeRelationalStartMs}"
+            val record = RelationMapper.toSafetyEventRecord(
+                tripId = provisionalTripId,
+                deviceId = activeRelationalDeviceId,
+                event = event,
+                snapshot = snapshot,
+            ) ?: return
+            activeSafetyEvents.putIfAbsent(record.eventId, record)
+        }
+    }
+
+    private fun recordRelationalFrameIfDue(snapshot: TelemetrySnapshot, sampleTimeMs: Long) {
+        synchronized(relationLock) {
+            if (activeTelemetryFrames.size >= MAX_SESSION_FRAMES) return
+            if (lastFrameCaptureMs > 0L && (sampleTimeMs - lastFrameCaptureMs) < RELATIONAL_FRAME_INTERVAL_MS) {
+                return
+            }
+            lastFrameCaptureMs = sampleTimeMs
+            val provisionalTripId = "trip_${activeRelationalDeviceId}_${activeRelationalStartMs}"
+            activeTelemetryFrames.add(
+                RelationMapper.toTelemetryFrameRecord(
+                    tripId = provisionalTripId,
+                    deviceId = activeRelationalDeviceId,
+                    snapshot = snapshot,
+                    timestampMs = sampleTimeMs,
+                ),
+            )
+        }
+    }
+
+    private fun finalizeRelationalBundle(summary: TripStatisticsSummary): TripRelationBundle {
+        val (events, frames) = synchronized(relationLock) {
+            val evCopy = activeSafetyEvents.values.toList()
+            val frCopy = activeTelemetryFrames.toList()
+            activeSafetyEvents.clear()
+            activeTelemetryFrames.clear()
+            lastFrameCaptureMs = 0L
+            evCopy to frCopy
+        }
+        return RelationMapper.buildTripBundle(
+            summary = summary,
+            obd2State = stateHolder.snapshot().obd2,
+            lastKnownObdName = lastKnownObdName,
+            lastKnownObdAddress = lastKnownObdAddress,
+            safetyEvents = events,
+            telemetryFrames = frames,
+            nodeLabel = summary.sessionId,
+        )
     }
 
     fun dismissTripSummary() {
@@ -404,6 +552,10 @@ class TelemetrySessionController private constructor(context: Context) {
     }
 
     companion object {
+        private const val RELATIONAL_FRAME_INTERVAL_MS = 1_000L
+        private const val MAX_SESSION_FRAMES = 300
+        private const val MAX_SESSION_EVENTS = 200
+
         @Volatile
         private var instance: TelemetrySessionController? = null
 

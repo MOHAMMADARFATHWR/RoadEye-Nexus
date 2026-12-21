@@ -151,6 +151,25 @@ while True:
 
 ---
 
+## Firebase Firestore Relational Sync (Direct)
+
+RoadEye Nexus persists completed telemetry sessions directly to **Firebase Firestore** using a normalized 5-collection relational schema scoped strictly to the signed-in Google account under `/users/{userId}/...`. Users authenticate with **Google Sign-In via Jetpack Credential Manager**, and server-side security rules (`firestore.rules`) enforce owner-only access, immutable foreign keys, and atomic `WriteBatch` referential integrity via `existsAfter(...)`.
+
+| Collection | Primary Key | Foreign Keys | Contents |
+| --- | --- | --- | --- |
+| `devices` | `deviceId` | — | Android node metadata and last-seen timestamps |
+| `vehicles` | `vehicleId` | `deviceId → devices` | Paired ELM327 OBD-II adapters and protocols |
+| `trips` | `tripId` | `deviceId → devices`, `vehicleId → vehicles?` | Session stats (speed, altitude, noise exposure, road score, powertrain peaks) |
+| `safety_events` | `eventId` | `tripId → trips`, `deviceId → devices` | Pothole impacts, collision risks, and hardware disconnects |
+| `telemetry_frames` | `frameId` | `tripId → trips`, `deviceId → devices` | Immutable 1 Hz decimated sensor, GNSS, audio, and OBD-II frames |
+
+### Features
+1. **Google Sign-In Gate (`GoogleAuthHelper`)**: Silent startup sign-in (`GetGoogleIdOption`) plus interactive sign-in (`GetSignInWithGoogleOption`), with clean listener teardown inside `NonCancellable` on sign-out.
+2. **Real-Time Listeners & Offline Queue (`FirestoreRelationRepository`)**: Subscribes to all 5 collections with `Query.snapshots()` and `ServerTimestampBehavior.ESTIMATE`, while buffering completed trips locally in Jetpack DataStore until synced.
+3. **Interactive Table Viewer (`FirestoreRelationTablePanel`)**: Open **Setup → Cloud Firestore · Relations** to inspect the signed-in account, database ID, pending queue, PK/FK schema map, all 5 collection tabs, expandable trip joins, manual sync/refresh controls, and cascade trip deletion.
+
+---
+
 ## Build & Local Verification
 
 ```bash
@@ -158,8 +177,11 @@ while True:
 gradle :app:assembleDebug
 
 # Run JVM unit tests & Robolectric Compose/Service test suite
-# Includes LiveIslandUnitTest, LiveIslandRobolectricTest, ExampleUnitTest, and ExampleRobolectricTest
+# Includes FirestoreRelationUnitTest, FirestoreRelationRobolectricTest, LiveIslandUnitTest, LiveIslandRobolectricTest, ExampleUnitTest, and ExampleRobolectricTest
 gradle :app:testDebugUnitTest
+
+# Run Firestore security rules tests against the local emulator
+FIRESTORE_EMULATOR_HOST="127.0.0.1:8085" node --test firestore.test.js
 ```
 
 ### On-Device Verification Notes

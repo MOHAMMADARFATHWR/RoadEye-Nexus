@@ -45,8 +45,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.animation.doOnEnd
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.RoadEyeNexusTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
 
@@ -108,6 +114,20 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val auth = remember { Firebase.auth }
+            var currentUser by remember { mutableStateOf(auth.currentUser) }
+            val credentialManager = remember(this@MainActivity) {
+                CredentialManager.create(this@MainActivity)
+            }
+            val authScope = rememberCoroutineScope()
+
+            DisposableEffect(auth) {
+                val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                    currentUser = firebaseAuth.currentUser
+                }
+                auth.addAuthStateListener(listener)
+                onDispose { auth.removeAuthStateListener(listener) }
+            }
 
             LaunchedEffect(viewModel) {
                 viewModel.shareJsonEvents.collect { payload ->
@@ -127,41 +147,68 @@ class MainActivity : ComponentActivity() {
             }
 
             RoadEyeNexusTheme(pureOledBlack = uiState.settings.pureOledBlack) {
-                RoadEyeCockpitScreen(
-                    uiState = uiState,
-                    onHudModeSelected = viewModel::setHudMode,
-                    onUpdateIp = viewModel::updateTargetIp,
-                    onUpdatePort = viewModel::updateTargetPort,
-                    onUpdateDeviceId = viewModel::updateDeviceId,
-                    onStreamRateSelected = viewModel::setStreamRateHz,
-                    onObdPollDelaySelected = viewModel::setObdPollDelayMs,
-                    onAutoReconnectChanged = viewModel::setAutoReconnectObd,
-                    onPureOledChanged = viewModel::setPureOledBlack,
-                    onAcousticSensingChanged = viewModel::setAcousticSensingEnabled,
-                    onToggleStream = viewModel::toggleStreaming,
-                    onRefreshDevices = viewModel::refreshHardwareAndDevices,
-                    onSelectObd2Device = viewModel::connectObd2Device,
-                    onQuickConnectObd2 = viewModel::quickConnectLastObd2,
-                    onDisconnectObd2 = viewModel::disconnectObd2,
-                    onScanDtcs = viewModel::scanObd2Dtcs,
-                    onToggleRecording = viewModel::toggleRecording,
-                    onShareLatestRecording = { shareLatestRecording() },
-                    onCalibrateImu = viewModel::calibrateImuZero,
-                    onResetCalibration = viewModel::resetImuCalibration,
-                    onOpenAppSettings = { openAppSettings() },
-                    onPermissionsUpdated = viewModel::onPermissionsUpdated,
-                    onDismissTripSummary = viewModel::dismissTripSummary,
-                    onViewLastTripSummary = viewModel::viewLastTripSummary,
-                    onExportStatsJson = { viewModel.exportAndShareSessionJson(uiState.activeTripSummary) },
-                    onExportAllTripsJson = viewModel::exportAllTripHistoryJson,
-                    liveIslandExpanded = liveIslandExpanded,
-                    onToggleLiveIslandExpanded = { liveIslandExpanded = !liveIslandExpanded },
-                    onLiveIslandEnabledChanged = viewModel::setLiveIslandEnabled,
-                    onAcknowledgeLiveIslandAlert = viewModel::acknowledgeLiveIslandAlert,
-                    onOpenNotificationSettings = { openNotificationSettings() },
-                    onOpenPromotedSettings = { openPromotedNotificationSettings() },
-                    onOpenBatterySettings = { openBatteryOptimizationSettings() },
-                )
+                val signedInUser = currentUser
+                if (signedInUser == null) {
+                    RoadEyeAuthScreen(
+                        onAuthSuccess = {
+                            currentUser = auth.currentUser
+                        },
+                    )
+                } else {
+                    key(signedInUser.uid) {
+                        LaunchedEffect(signedInUser.uid) {
+                            viewModel.bindCloudUser(signedInUser.uid, signedInUser.email)
+                        }
+                        RoadEyeCockpitScreen(
+                            uiState = uiState,
+                            onHudModeSelected = viewModel::setHudMode,
+                            onUpdateIp = viewModel::updateTargetIp,
+                            onUpdatePort = viewModel::updateTargetPort,
+                            onUpdateDeviceId = viewModel::updateDeviceId,
+                            onStreamRateSelected = viewModel::setStreamRateHz,
+                            onObdPollDelaySelected = viewModel::setObdPollDelayMs,
+                            onAutoReconnectChanged = viewModel::setAutoReconnectObd,
+                            onPureOledChanged = viewModel::setPureOledBlack,
+                            onAcousticSensingChanged = viewModel::setAcousticSensingEnabled,
+                            onToggleStream = viewModel::toggleStreaming,
+                            onRefreshDevices = viewModel::refreshHardwareAndDevices,
+                            onSelectObd2Device = viewModel::connectObd2Device,
+                            onQuickConnectObd2 = viewModel::quickConnectLastObd2,
+                            onDisconnectObd2 = viewModel::disconnectObd2,
+                            onScanDtcs = viewModel::scanObd2Dtcs,
+                            onToggleRecording = viewModel::toggleRecording,
+                            onShareLatestRecording = { shareLatestRecording() },
+                            onCalibrateImu = viewModel::calibrateImuZero,
+                            onResetCalibration = viewModel::resetImuCalibration,
+                            onOpenAppSettings = { openAppSettings() },
+                            onPermissionsUpdated = viewModel::onPermissionsUpdated,
+                            onDismissTripSummary = viewModel::dismissTripSummary,
+                            onViewLastTripSummary = viewModel::viewLastTripSummary,
+                            onExportStatsJson = { viewModel.exportAndShareSessionJson(uiState.activeTripSummary) },
+                            onExportAllTripsJson = viewModel::exportAllTripHistoryJson,
+                            liveIslandExpanded = liveIslandExpanded,
+                            onToggleLiveIslandExpanded = { liveIslandExpanded = !liveIslandExpanded },
+                            onLiveIslandEnabledChanged = viewModel::setLiveIslandEnabled,
+                            onAcknowledgeLiveIslandAlert = viewModel::acknowledgeLiveIslandAlert,
+                            onOpenNotificationSettings = { openNotificationSettings() },
+                            onOpenPromotedSettings = { openPromotedNotificationSettings() },
+                            onOpenBatterySettings = { openBatteryOptimizationSettings() },
+                            onSyncCloudQueue = viewModel::syncCloudQueue,
+                            onRefreshCloudRelations = viewModel::refreshCloudRelations,
+                            onDeleteCloudTrip = viewModel::deleteCloudTrip,
+                            onResetEvents = viewModel::resetSafetyEvents,
+                            onSetEventsAutoResetInterval = viewModel::setEventsAutoResetInterval,
+                            onSignOut = {
+                                signOutFromGoogle(
+                                    credentialManager = credentialManager,
+                                    scope = authScope,
+                                    onBeforeSignOut = { viewModel.onCloudSignOut() },
+                                    onSignOutComplete = { currentUser = null },
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -261,6 +308,12 @@ fun RoadEyeCockpitScreen(
     onOpenNotificationSettings: () -> Unit = {},
     onOpenPromotedSettings: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
+    onSyncCloudQueue: () -> Unit = {},
+    onRefreshCloudRelations: () -> Unit = {},
+    onDeleteCloudTrip: (String) -> Unit = {},
+    onResetEvents: () -> Unit = {},
+    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit = {},
+    onSignOut: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var showDevicePicker by remember { mutableStateOf(false) }
@@ -599,6 +652,12 @@ fun RoadEyeCockpitScreen(
                                     onRequestNotificationPermission = requestNotificationPermission,
                                     onOpenPromotedSettings = onOpenPromotedSettings,
                                     onOpenBatterySettings = onOpenBatterySettings,
+                                    onSyncCloudQueue = onSyncCloudQueue,
+                                    onRefreshCloudRelations = onRefreshCloudRelations,
+                                    onDeleteCloudTrip = onDeleteCloudTrip,
+                                    onResetEvents = onResetEvents,
+                                    onSetEventsAutoResetInterval = onSetEventsAutoResetInterval,
+                                    onSignOut = onSignOut,
                                 )
                             }
                         }

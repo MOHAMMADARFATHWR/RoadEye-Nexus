@@ -1,0 +1,332 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isRecentTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function deviceExistsAfter(userId, deviceId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/devices/$(deviceId));
+    }
+
+    function vehicleExistsAfter(userId, vehicleId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/vehicles/$(vehicleId));
+    }
+
+    function tripExistsAfter(userId, tripId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/trips/$(tripId));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidDevice(data, userId) {
+      return data.userId == userId &&
+        isNonEmptyString(data.nodeLabel, 120) &&
+        isNonEmptyString(data.platform, 40) &&
+        isBoundedString(data.appVersion, 32) &&
+        data.lastSeenAtMs is number &&
+        data.createdAtMs is number &&
+        data.createdAt is timestamp &&
+        isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidVehicle(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.deviceId) &&
+        isNonEmptyString(data.obdDeviceName, 120) &&
+        isBoundedString(data.obdDeviceAddress, 64) &&
+        isBoundedString(data.protocol, 64) &&
+        data.lastConnectedAtMs is number &&
+        data.createdAt is timestamp &&
+        isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTrip(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.deviceId) &&
+        (!('vehicleId' in data) || isValidId(data.vehicleId)) &&
+        isNonEmptyString(data.sessionLabel, 160) &&
+        data.startedAtMs is number &&
+        data.endedAtMs is number &&
+        data.endedAtMs >= data.startedAtMs &&
+        data.durationSec is number && data.durationSec >= 0 &&
+        data.sampleCount is number && data.sampleCount >= 0 &&
+        data.averageSpeedKmh is number && data.averageSpeedKmh >= 0 &&
+        data.maxSpeedKmh is number && data.maxSpeedKmh >= 0 &&
+        data.estimatedDistanceKm is number && data.estimatedDistanceKm >= 0 &&
+        data.minAltitudeM is number &&
+        data.maxAltitudeM is number &&
+        data.maxAltitudeChangeM is number &&
+        data.totalElevationGainM is number &&
+        data.netAltitudeChangeM is number &&
+        isBoundedString(data.altitudeSource, 48) &&
+        data.pressureMinHpa is number &&
+        data.pressureMaxHpa is number &&
+        data.totalRoadNoiseExposureDbSec is number &&
+        data.totalNoiseEnergyDosage is number &&
+        data.noiseExposureIndexPct is number &&
+        data.equivalentNoiseDbfs is number &&
+        data.peakNoiseDbfs is number &&
+        data.elevatedNoiseDurationSec is number &&
+        data.hasAudioSamples is bool &&
+        data.averageRoadScore is int && data.averageRoadScore >= 0 && data.averageRoadScore <= 100 &&
+        isBoundedString(data.worstSurfaceClass, 32) &&
+        data.peakVibrationRms is number &&
+        data.impactCount is int && data.impactCount >= 0 &&
+        data.peakLateralG is number &&
+        data.peakLongitudinalG is number &&
+        data.obd2Connected is bool &&
+        data.averageRpm is int && data.averageRpm >= 0 &&
+        data.peakRpm is int && data.peakRpm >= 0 &&
+        data.maxCoolantTempC is int &&
+        data.averageStreamHz is number &&
+        data.createdAt is timestamp &&
+        isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidSafetyEvent(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.tripId) &&
+        isValidId(data.deviceId) &&
+        data.eventType in ['COLLISION_RISK', 'POTHOLE_IMPACT', 'HARDWARE_DISCONNECTED'] &&
+        data.severity in ['NOMINAL', 'CAUTION', 'WARNING', 'CRITICAL'] &&
+        isBoundedString(data.component, 48) &&
+        isBoundedString(data.detail, 240) &&
+        data.speedKmh is int && data.speedKmh >= 0 &&
+        data.decelerationG is number &&
+        data.verticalAccelMps2 is number &&
+        data.vibrationRms is number &&
+        data.roadScore is int && data.roadScore >= 0 && data.roadScore <= 100 &&
+        data.lat is number &&
+        data.lng is number &&
+        data.detectedAtMs is number &&
+        data.acknowledged is bool &&
+        data.createdAt is timestamp &&
+        isRecentTimestamp(data.updatedAt);
+    }
+
+    function isValidTelemetryFrame(data, userId) {
+      return data.userId == userId &&
+        isValidId(data.tripId) &&
+        isValidId(data.deviceId) &&
+        data.seq is number && data.seq >= 0 &&
+        data.timestampMs is number &&
+        data.speedKmh is int && data.speedKmh >= 0 &&
+        data.rpm is int && data.rpm >= 0 &&
+        data.throttlePos is number &&
+        data.coolantTempC is int &&
+        data.lat is number &&
+        data.lng is number &&
+        data.altitudeM is number &&
+        data.pressureHpa is number &&
+        data.audioRmsDbfs is number &&
+        data.roadScore is int && data.roadScore >= 0 && data.roadScore <= 100 &&
+        isBoundedString(data.surfaceClass, 32) &&
+        data.vibrationRms is number &&
+        data.accelX is number &&
+        data.accelY is number &&
+        data.accelZ is number &&
+        isRecentTimestamp(data.createdAt);
+    }
+
+    // --- 5 Normalized Relational Collections under /users/{userId} ---
+
+    match /users/{userId} {
+      allow read, write: if false;
+
+      // Table 1: devices (PK: deviceId)
+      match /devices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          incoming().keys().hasAll(['userId', 'nodeLabel', 'platform', 'appVersion', 'lastSeenAtMs', 'createdAtMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'nodeLabel', 'platform', 'appVersion', 'lastSeenAtMs', 'createdAtMs', 'createdAt', 'updatedAt']) &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isValidDevice(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(deviceId) &&
+          isValidDevice(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAtMs == existing().createdAtMs &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['nodeLabel', 'platform', 'appVersion', 'lastSeenAtMs', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(deviceId);
+      }
+
+      // Table 2: vehicles (PK: vehicleId, FK: deviceId -> devices)
+      match /vehicles/{vehicleId} {
+        allow get: if isOwner(userId) && isValidId(vehicleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(vehicleId) &&
+          incoming().keys().hasAll(['userId', 'deviceId', 'obdDeviceName', 'obdDeviceAddress', 'protocol', 'lastConnectedAtMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'deviceId', 'obdDeviceName', 'obdDeviceAddress', 'protocol', 'lastConnectedAtMs', 'createdAt', 'updatedAt']) &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isValidVehicle(incoming(), userId) &&
+          deviceExistsAfter(userId, incoming().deviceId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(vehicleId) &&
+          isValidVehicle(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['obdDeviceName', 'obdDeviceAddress', 'protocol', 'lastConnectedAtMs', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(vehicleId);
+      }
+
+      // Table 3: trips (PK: tripId, FK: deviceId -> devices, optional FK: vehicleId -> vehicles)
+      match /trips/{tripId} {
+        allow get: if isOwner(userId) && isValidId(tripId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(tripId) &&
+          incoming().keys().hasAll([
+            'userId', 'deviceId', 'sessionLabel', 'startedAtMs', 'endedAtMs', 'durationSec',
+            'sampleCount', 'averageSpeedKmh', 'maxSpeedKmh', 'estimatedDistanceKm',
+            'minAltitudeM', 'maxAltitudeM', 'maxAltitudeChangeM', 'totalElevationGainM',
+            'netAltitudeChangeM', 'altitudeSource', 'pressureMinHpa', 'pressureMaxHpa',
+            'totalRoadNoiseExposureDbSec', 'totalNoiseEnergyDosage', 'noiseExposureIndexPct',
+            'equivalentNoiseDbfs', 'peakNoiseDbfs', 'elevatedNoiseDurationSec',
+            'hasAudioSamples', 'averageRoadScore', 'worstSurfaceClass', 'peakVibrationRms',
+            'impactCount', 'peakLateralG', 'peakLongitudinalG', 'obd2Connected',
+            'averageRpm', 'peakRpm', 'maxCoolantTempC', 'averageStreamHz',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'deviceId', 'vehicleId', 'sessionLabel', 'startedAtMs', 'endedAtMs', 'durationSec',
+            'sampleCount', 'averageSpeedKmh', 'maxSpeedKmh', 'estimatedDistanceKm',
+            'minAltitudeM', 'maxAltitudeM', 'maxAltitudeChangeM', 'totalElevationGainM',
+            'netAltitudeChangeM', 'altitudeSource', 'pressureMinHpa', 'pressureMaxHpa',
+            'totalRoadNoiseExposureDbSec', 'totalNoiseEnergyDosage', 'noiseExposureIndexPct',
+            'equivalentNoiseDbfs', 'peakNoiseDbfs', 'elevatedNoiseDurationSec',
+            'hasAudioSamples', 'averageRoadScore', 'worstSurfaceClass', 'peakVibrationRms',
+            'impactCount', 'peakLateralG', 'peakLongitudinalG', 'obd2Connected',
+            'averageRpm', 'peakRpm', 'maxCoolantTempC', 'averageStreamHz',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isValidTrip(incoming(), userId) &&
+          deviceExistsAfter(userId, incoming().deviceId) &&
+          (!('vehicleId' in incoming()) || vehicleExistsAfter(userId, incoming().vehicleId));
+
+        allow update: if isOwner(userId) &&
+          isValidId(tripId) &&
+          isValidTrip(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().startedAtMs == existing().startedAtMs &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['sessionLabel', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(tripId);
+      }
+
+      // Table 4: safety_events (PK: eventId, FK: tripId -> trips, FK: deviceId -> devices)
+      match /safety_events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(eventId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(eventId) &&
+          incoming().keys().hasAll([
+            'userId', 'tripId', 'deviceId', 'eventType', 'severity', 'component', 'detail',
+            'speedKmh', 'decelerationG', 'verticalAccelMps2', 'vibrationRms', 'roadScore',
+            'lat', 'lng', 'detectedAtMs', 'acknowledged', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'tripId', 'deviceId', 'eventType', 'severity', 'component', 'detail',
+            'speedKmh', 'decelerationG', 'verticalAccelMps2', 'vibrationRms', 'roadScore',
+            'lat', 'lng', 'detectedAtMs', 'acknowledged', 'createdAt', 'updatedAt'
+          ]) &&
+          isRecentTimestamp(incoming().createdAt) &&
+          isValidSafetyEvent(incoming(), userId) &&
+          tripExistsAfter(userId, incoming().tripId) &&
+          deviceExistsAfter(userId, incoming().deviceId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(eventId) &&
+          isValidSafetyEvent(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().tripId == existing().tripId &&
+          incoming().deviceId == existing().deviceId &&
+          incoming().eventType == existing().eventType &&
+          incoming().detectedAtMs == existing().detectedAtMs &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(eventId);
+      }
+
+      // Table 5: telemetry_frames (PK: frameId, FK: tripId -> trips, FK: deviceId -> devices)
+      match /telemetry_frames/{frameId} {
+        allow get: if isOwner(userId) && isValidId(frameId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(frameId) &&
+          incoming().keys().hasAll([
+            'userId', 'tripId', 'deviceId', 'seq', 'timestampMs', 'speedKmh', 'rpm',
+            'throttlePos', 'coolantTempC', 'lat', 'lng', 'altitudeM', 'pressureHpa',
+            'audioRmsDbfs', 'roadScore', 'surfaceClass', 'vibrationRms',
+            'accelX', 'accelY', 'accelZ', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'tripId', 'deviceId', 'seq', 'timestampMs', 'speedKmh', 'rpm',
+            'throttlePos', 'coolantTempC', 'lat', 'lng', 'altitudeM', 'pressureHpa',
+            'audioRmsDbfs', 'roadScore', 'surfaceClass', 'vibrationRms',
+            'accelX', 'accelY', 'accelZ', 'createdAt'
+          ]) &&
+          isValidTelemetryFrame(incoming(), userId) &&
+          tripExistsAfter(userId, incoming().tripId) &&
+          deviceExistsAfter(userId, incoming().deviceId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(frameId);
+      }
+    }
+  }
+}

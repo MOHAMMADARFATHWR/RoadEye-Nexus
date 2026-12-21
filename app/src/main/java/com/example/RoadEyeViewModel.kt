@@ -66,6 +66,7 @@ data class CockpitUiState(
     val isExportingTripJson: Boolean = false,
     val liveIslandState: LiveIslandState = LiveIslandState(),
     val liveIslandCapabilities: LiveIslandCapabilities = LiveIslandCapabilities(),
+    val cloudState: CloudRelationState = CloudRelationState(),
 )
 
 private data class InputDraftState(
@@ -112,6 +113,7 @@ class RoadEyeViewModel(application: Application) :
         _isExportingTripJson,
         controller.liveIslandState,
         controller.liveIslandCapabilities,
+        controller.cloudRelationRepository.state,
     ) { values ->
         val draft = values[0] as InputDraftState
         val settings = values[1] as TelemetrySettings
@@ -127,6 +129,7 @@ class RoadEyeViewModel(application: Application) :
         val exportingJson = values[11] as Boolean
         val liveIsland = values[12] as LiveIslandState
         val liveIslandCaps = values[13] as LiveIslandCapabilities
+        val cloudState = values[14] as CloudRelationState
 
         CockpitUiState(
             hudMode = draft.hudMode,
@@ -148,6 +151,7 @@ class RoadEyeViewModel(application: Application) :
             isExportingTripJson = exportingJson,
             liveIslandState = liveIsland,
             liveIslandCapabilities = liveIslandCaps,
+            cloudState = cloudState,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -155,6 +159,7 @@ class RoadEyeViewModel(application: Application) :
         initialValue = CockpitUiState(
             hardware = hardwareState.value,
             liveIslandCapabilities = controller.liveIslandCapabilities.value,
+            cloudState = controller.cloudRelationRepository.state.value,
         ),
     )
 
@@ -249,6 +254,34 @@ class RoadEyeViewModel(application: Application) :
 
     fun createBatteryOptimizationSettingsIntent() =
         controller.liveIslandNotificationManager.createBatteryOptimizationSettingsIntent()
+
+    fun bindCloudUser(uid: String, email: String?) {
+        controller.bindCloudUser(uid, email)
+    }
+
+    fun onCloudSignOut() {
+        controller.onCloudSignOut()
+    }
+
+    fun syncCloudQueue() {
+        controller.syncCloudQueue()
+    }
+
+    fun refreshCloudRelations() {
+        controller.refreshCloudRelations()
+    }
+
+    fun deleteCloudTrip(tripId: String) {
+        controller.deleteCloudTrip(tripId)
+    }
+
+    fun resetSafetyEvents() {
+        controller.resetCloudSafetyEvents()
+    }
+
+    fun setEventsAutoResetInterval(interval: EventAutoResetInterval) {
+        controller.setEventsAutoResetInterval(interval)
+    }
 
     fun toggleStreaming() {
         val current = uiState.value

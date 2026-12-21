@@ -280,6 +280,12 @@ fun SettingsAndCalibrationPanel(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenPromotedSettings: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
+    onSyncCloudQueue: () -> Unit = {},
+    onRefreshCloudRelations: () -> Unit = {},
+    onDeleteCloudTrip: (String) -> Unit = {},
+    onResetEvents: () -> Unit = {},
+    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit = {},
+    onSignOut: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -624,6 +630,16 @@ fun SettingsAndCalibrationPanel(
                 }
             }
         }
+
+        FirestoreRelationTablePanel(
+            cloudState = uiState.cloudState,
+            onSyncNow = onSyncCloudQueue,
+            onRefresh = onRefreshCloudRelations,
+            onDeleteTrip = onDeleteCloudTrip,
+            onResetEvents = onResetEvents,
+            onSetEventsAutoResetInterval = onSetEventsAutoResetInterval,
+            onSignOut = onSignOut,
+        )
     }
 }
 

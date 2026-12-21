@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "Device": {
+      "title": "Device",
+      "description": "Registered RoadEye Nexus Android telemetry node (PK: document ID deviceId).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "nodeLabel": { "type": "string", "description": "Display label for the telemetry node." },
+        "platform": { "type": "string", "description": "Client platform identifier (android)." },
+        "appVersion": { "type": "string", "description": "App version string." },
+        "lastSeenAtMs": { "type": "integer", "description": "Last seen epoch timestamp in ms." },
+        "createdAtMs": { "type": "integer", "description": "First seen epoch timestamp in ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "nodeLabel", "platform", "appVersion", "lastSeenAtMs", "createdAtMs", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Paired ELM327 OBD-II vehicle adapter linked to a Device via FK deviceId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "deviceId": { "type": "string", "description": "Foreign key referencing devices/{deviceId}." },
+        "obdDeviceName": { "type": "string", "description": "Bluetooth OBD-II adapter name." },
+        "obdDeviceAddress": { "type": "string", "description": "Bluetooth OBD-II adapter MAC address." },
+        "protocol": { "type": "string", "description": "Detected OBD-II protocol." },
+        "lastConnectedAtMs": { "type": "integer", "description": "Last OBD-II connection epoch ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "deviceId", "obdDeviceName", "obdDeviceAddress", "protocol", "lastConnectedAtMs", "createdAt", "updatedAt"]
+    },
+    "Trip": {
+      "title": "Trip",
+      "description": "Completed telemetry session linked to Device and optional Vehicle via FKs.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "deviceId": { "type": "string", "description": "Foreign key referencing devices/{deviceId}." },
+        "vehicleId": { "type": "string", "description": "Optional foreign key referencing vehicles/{vehicleId}." },
+        "sessionLabel": { "type": "string", "description": "Human-readable session label." },
+        "startedAtMs": { "type": "integer", "description": "Trip start epoch ms." },
+        "endedAtMs": { "type": "integer", "description": "Trip end epoch ms." },
+        "durationSec": { "type": "number", "description": "Duration in seconds." },
+        "sampleCount": { "type": "integer", "description": "Total telemetry samples collected." },
+        "averageSpeedKmh": { "type": "number", "description": "Average speed km/h." },
+        "maxSpeedKmh": { "type": "number", "description": "Maximum speed km/h." },
+        "estimatedDistanceKm": { "type": "number", "description": "Estimated distance km." },
+        "minAltitudeM": { "type": "number", "description": "Minimum altitude m." },
+        "maxAltitudeM": { "type": "number", "description": "Maximum altitude m." },
+        "maxAltitudeChangeM": { "type": "number", "description": "Maximum altitude change m." },
+        "totalElevationGainM": { "type": "number", "description": "Total elevation gain m." },
+        "netAltitudeChangeM": { "type": "number", "description": "Net altitude change m." },
+        "altitudeSource": { "type": "string", "description": "Altitude sensor source label." },
+        "pressureMinHpa": { "type": "number", "description": "Minimum pressure hPa." },
+        "pressureMaxHpa": { "type": "number", "description": "Maximum pressure hPa." },
+        "totalRoadNoiseExposureDbSec": { "type": "number", "description": "Road noise exposure dB·s." },
+        "totalNoiseEnergyDosage": { "type": "number", "description": "Noise energy dosage." },
+        "noiseExposureIndexPct": { "type": "number", "description": "Noise exposure index percentage." },
+        "equivalentNoiseDbfs": { "type": "number", "description": "Equivalent noise dBFS." },
+        "peakNoiseDbfs": { "type": "number", "description": "Peak noise dBFS." },
+        "elevatedNoiseDurationSec": { "type": "number", "description": "Duration of elevated noise sec." },
+        "hasAudioSamples": { "type": "boolean", "description": "Whether audio samples were captured." },
+        "averageRoadScore": { "type": "integer", "description": "Average road condition score 0-100." },
+        "worstSurfaceClass": { "type": "string", "description": "Worst detected surface class." },
+        "peakVibrationRms": { "type": "number", "description": "Peak vibration RMS." },
+        "impactCount": { "type": "integer", "description": "Detected road impact count." },
+        "peakLateralG": { "type": "number", "description": "Peak lateral G-force." },
+        "peakLongitudinalG": { "type": "number", "description": "Peak longitudinal G-force." },
+        "obd2Connected": { "type": "boolean", "description": "Whether OBD-II connected during the trip." },
+        "averageRpm": { "type": "integer", "description": "Average engine RPM." },
+        "peakRpm": { "type": "integer", "description": "Peak engine RPM." },
+        "maxCoolantTempC": { "type": "integer", "description": "Max coolant temperature °C." },
+        "averageStreamHz": { "type": "number", "description": "Average stream rate Hz." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "deviceId", "sessionLabel", "startedAtMs", "endedAtMs", "durationSec",
+        "sampleCount", "averageSpeedKmh", "maxSpeedKmh", "estimatedDistanceKm",
+        "minAltitudeM", "maxAltitudeM", "maxAltitudeChangeM", "totalElevationGainM",
+        "netAltitudeChangeM", "altitudeSource", "pressureMinHpa", "pressureMaxHpa",
+        "totalRoadNoiseExposureDbSec", "totalNoiseEnergyDosage", "noiseExposureIndexPct",
+        "equivalentNoiseDbfs", "peakNoiseDbfs", "elevatedNoiseDurationSec",
+        "hasAudioSamples", "averageRoadScore", "worstSurfaceClass", "peakVibrationRms",
+        "impactCount", "peakLateralG", "peakLongitudinalG", "obd2Connected",
+        "averageRpm", "peakRpm", "maxCoolantTempC", "averageStreamHz",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "SafetyEvent": {
+      "title": "SafetyEvent",
+      "description": "Pothole, collision-risk, or hardware disconnect event linked to Trip and Device.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "tripId": { "type": "string", "description": "Foreign key referencing trips/{tripId}." },
+        "deviceId": { "type": "string", "description": "Foreign key referencing devices/{deviceId}." },
+        "eventType": { "type": "string", "enum": ["COLLISION_RISK", "POTHOLE_IMPACT", "HARDWARE_DISCONNECTED"] },
+        "severity": { "type": "string", "enum": ["NOMINAL", "CAUTION", "WARNING", "CRITICAL"] },
+        "component": { "type": "string", "description": "Subsystem identifier." },
+        "detail": { "type": "string", "description": "Event detail text." },
+        "speedKmh": { "type": "integer", "description": "Vehicle speed at event time." },
+        "decelerationG": { "type": "number", "description": "Deceleration magnitude in G." },
+        "verticalAccelMps2": { "type": "number", "description": "Vertical acceleration m/s²." },
+        "vibrationRms": { "type": "number", "description": "Road vibration RMS." },
+        "roadScore": { "type": "integer", "description": "Road condition score 0-100." },
+        "lat": { "type": "number", "description": "Latitude." },
+        "lng": { "type": "number", "description": "Longitude." },
+        "detectedAtMs": { "type": "integer", "description": "Detection epoch ms." },
+        "acknowledged": { "type": "boolean", "description": "Whether alert was acknowledged." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "tripId", "deviceId", "eventType", "severity", "component", "detail",
+        "speedKmh", "decelerationG", "verticalAccelMps2", "vibrationRms", "roadScore",
+        "lat", "lng", "detectedAtMs", "acknowledged", "createdAt", "updatedAt"
+      ]
+    },
+    "TelemetryFrame": {
+      "title": "TelemetryFrame",
+      "description": "1 Hz decimated sensor, GNSS, audio, and OBD-II snapshot linked to Trip and Device.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "tripId": { "type": "string", "description": "Foreign key referencing trips/{tripId}." },
+        "deviceId": { "type": "string", "description": "Foreign key referencing devices/{deviceId}." },
+        "seq": { "type": "integer", "description": "Stream sequence number." },
+        "timestampMs": { "type": "integer", "description": "Sample epoch ms." },
+        "speedKmh": { "type": "integer", "description": "Speed km/h." },
+        "rpm": { "type": "integer", "description": "Engine RPM." },
+        "throttlePos": { "type": "number", "description": "Throttle position %." },
+        "coolantTempC": { "type": "integer", "description": "Coolant temperature °C." },
+        "lat": { "type": "number", "description": "Latitude." },
+        "lng": { "type": "number", "description": "Longitude." },
+        "altitudeM": { "type": "number", "description": "Altitude m." },
+        "pressureHpa": { "type": "number", "description": "Barometric pressure hPa." },
+        "audioRmsDbfs": { "type": "number", "description": "Ambient audio RMS dBFS." },
+        "roadScore": { "type": "integer", "description": "Road condition score 0-100." },
+        "surfaceClass": { "type": "string", "description": "Road surface classification." },
+        "vibrationRms": { "type": "number", "description": "Vibration RMS." },
+        "accelX": { "type": "number", "description": "Accelerometer X." },
+        "accelY": { "type": "number", "description": "Accelerometer Y." },
+        "accelZ": { "type": "number", "description": "Accelerometer Z." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "userId", "tripId", "deviceId", "seq", "timestampMs", "speedKmh", "rpm",
+        "throttlePos", "coolantTempC", "lat", "lng", "altitudeM", "pressureHpa",
+        "audioRmsDbfs", "roadScore", "surfaceClass", "vibrationRms",
+        "accelX", "accelY", "accelZ", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Table 1 (devices): Per-user registered RoadEye Nexus telemetry nodes."
+    },
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Table 2 (vehicles): Paired OBD-II adapters linked via FK deviceId -> devices."
+    },
+    "/users/{userId}/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/Trip" },
+      "description": "Table 3 (trips): Completed trips linked via FK deviceId -> devices and optional FK vehicleId -> vehicles."
+    },
+    "/users/{userId}/safety_events/{eventId}": {
+      "schema": { "$ref": "#/entities/SafetyEvent" },
+      "description": "Table 4 (safety_events): Detected hazards linked via FK tripId -> trips and FK deviceId -> devices."
+    },
+    "/users/{userId}/telemetry_frames/{frameId}": {
+      "schema": { "$ref": "#/entities/TelemetryFrame" },
+      "description": "Table 5 (telemetry_frames): 1 Hz decimated frames linked via FK tripId -> trips and FK deviceId -> devices."
+    }
+  }
+}
