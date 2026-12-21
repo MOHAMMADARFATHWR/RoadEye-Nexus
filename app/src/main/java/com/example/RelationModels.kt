@@ -50,6 +50,60 @@ enum class EventAutoResetInterval(val label: String, val durationMs: Long) {
     }
 }
 
+enum class EventSeverityFilter(val label: String, val rawSeverity: String?) {
+    ALL("ALL", null),
+    CRITICAL("CRITICAL", "CRITICAL"),
+    WARNING("WARNING", "WARNING"),
+    CAUTION("CAUTION", "CAUTION"),
+}
+
+/**
+ * Cooldown-based deduplicator preventing repeated sensor/hardware safety events from flooding
+ * the Firestore `safety_events` collection during a single driving session.
+ */
+class SafetyEventDeduplicator(
+    private val collisionCooldownMs: Long = DEFAULT_COLLISION_COOLDOWN_MS,
+    private val potholeCooldownMs: Long = DEFAULT_POTHOLE_COOLDOWN_MS,
+    private val hardwareCooldownMs: Long = DEFAULT_HARDWARE_COOLDOWN_MS,
+) {
+    private val lastRecordedAtMs = mutableMapOf<String, Long>()
+    private var suppressed: Int = 0
+
+    @Synchronized
+    fun shouldRecord(event: SafetyEvent, nowMs: Long = event.detectedAtMs): Boolean {
+        val (key, cooldownMs) = keyAndCooldown(event) ?: return false
+        val previousMs = lastRecordedAtMs[key]
+        if (previousMs != null && (nowMs - previousMs) < cooldownMs) {
+            suppressed++
+            return false
+        }
+        lastRecordedAtMs[key] = nowMs
+        return true
+    }
+
+    @Synchronized
+    fun suppressedCount(): Int = suppressed
+
+    @Synchronized
+    fun reset() {
+        lastRecordedAtMs.clear()
+        suppressed = 0
+    }
+
+    private fun keyAndCooldown(event: SafetyEvent): Pair<String, Long>? = when (event) {
+        SafetyEvent.None -> null
+        is SafetyEvent.CollisionRisk -> "COLLISION_RISK" to collisionCooldownMs
+        is SafetyEvent.PotholeImpact -> "POTHOLE_IMPACT" to potholeCooldownMs
+        is SafetyEvent.HardwareDisconnected -> "HW_${event.component.name}" to hardwareCooldownMs
+    }
+
+    companion object {
+        const val DEFAULT_COLLISION_COOLDOWN_MS = 8_000L
+        const val DEFAULT_POTHOLE_COOLDOWN_MS = 5_000L
+        const val DEFAULT_HARDWARE_COOLDOWN_MS = 30_000L
+    }
+}
+
 data class ForeignKeyEdge(
     val sourceTable: String,
     val sourceColumn: String,

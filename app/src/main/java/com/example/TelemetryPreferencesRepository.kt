@@ -29,6 +29,7 @@ data class TelemetrySettings(
     val pureOledBlack: Boolean = false,
     val acousticSensingEnabled: Boolean = true,
     val liveIslandEnabled: Boolean = true,
+    val voiceAlertsEnabled: Boolean = false,
     val accelBiasX: Float = 0f,
     val accelBiasY: Float = 0f,
     val gyroBiasX: Float = 0f,
@@ -53,6 +54,7 @@ class TelemetryPreferencesRepository(context: Context) {
             pureOledBlack = prefs[KEY_PURE_OLED_BLACK] ?: false,
             acousticSensingEnabled = prefs[KEY_ACOUSTIC_SENSING_ENABLED] ?: true,
             liveIslandEnabled = prefs[KEY_LIVE_ISLAND_ENABLED] ?: true,
+            voiceAlertsEnabled = prefs[KEY_VOICE_ALERTS_ENABLED] ?: false,
             accelBiasX = prefs[KEY_ACCEL_BIAS_X] ?: 0f,
             accelBiasY = prefs[KEY_ACCEL_BIAS_Y] ?: 0f,
             gyroBiasX = prefs[KEY_GYRO_BIAS_X] ?: 0f,
@@ -106,6 +108,10 @@ class TelemetryPreferencesRepository(context: Context) {
         dataStore.edit { it[KEY_LIVE_ISLAND_ENABLED] = enabled }
     }
 
+    suspend fun setVoiceAlertsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_VOICE_ALERTS_ENABLED] = enabled }
+    }
+
     suspend fun setCalibrationOffsets(
         accelBiasX: Float,
         accelBiasY: Float,
@@ -134,6 +140,7 @@ class TelemetryPreferencesRepository(context: Context) {
         val KEY_PURE_OLED_BLACK = booleanPreferencesKey("pure_oled_black")
         val KEY_ACOUSTIC_SENSING_ENABLED = booleanPreferencesKey("acoustic_sensing_enabled")
         val KEY_LIVE_ISLAND_ENABLED = booleanPreferencesKey("live_island_enabled")
+        val KEY_VOICE_ALERTS_ENABLED = booleanPreferencesKey("voice_alerts_enabled")
         val KEY_ACCEL_BIAS_X = floatPreferencesKey("accel_bias_x")
         val KEY_ACCEL_BIAS_Y = floatPreferencesKey("accel_bias_y")
         val KEY_GYRO_BIAS_X = floatPreferencesKey("gyro_bias_x")

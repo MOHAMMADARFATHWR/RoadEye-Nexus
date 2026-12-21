@@ -37,6 +37,8 @@ class TelemetrySessionController private constructor(context: Context) {
     val cloudRelationRepository = FirestoreRelationRepository(appContext)
     val liveIslandMapper = LiveIslandStateMapper()
     val liveIslandNotificationManager = LiveIslandNotificationManager(appContext)
+    val voiceAlerter = SafetyVoiceAlerter(appContext)
+    val eventDeduplicator = SafetyEventDeduplicator()
     val udpStreamer = UdpTelemetryStreamer(
         context = appContext,
         stateHolder = stateHolder,
@@ -96,7 +98,9 @@ class TelemetrySessionController private constructor(context: Context) {
         cloudRelationRepository.onEventsResetListener = {
             synchronized(relationLock) {
                 activeSafetyEvents.clear()
+                eventDeduplicator.reset()
             }
+            voiceAlerter.resetCooldowns()
         }
         controllerScope.launch {
             cloudRelationRepository.loadPersistedState()
@@ -104,6 +108,7 @@ class TelemetrySessionController private constructor(context: Context) {
         controllerScope.launch {
             preferencesRepository.settingsFlow.collect { settings ->
                 acousticSensingEnabled = settings.acousticSensingEnabled
+                voiceAlerter.setEnabled(settings.voiceAlertsEnabled)
                 lastKnownObdName = settings.lastObdDeviceName
                 lastKnownObdAddress = settings.lastObdDeviceAddress
                 sensorManager.setCalibrationOffsets(
@@ -152,6 +157,7 @@ class TelemetrySessionController private constructor(context: Context) {
                 _liveIslandState.value = mapped
                 if (mapped.isActive && mapped.safetyEvent !is SafetyEvent.None) {
                     recordRelationalSafetyEvent(mapped.safetyEvent, stateHolder.snapshot())
+                    voiceAlerter.announceIfDue(mapped.safetyEvent)
                 }
             }
         }
@@ -399,6 +405,7 @@ class TelemetrySessionController private constructor(context: Context) {
 
     fun onCloudSignOut() {
         cloudRelationRepository.onSignedOut()
+        voiceAlerter.resetCooldowns()
     }
 
     fun syncCloudQueue() {
@@ -440,13 +447,16 @@ class TelemetrySessionController private constructor(context: Context) {
             activeRelationalStartMs = startMs
             activeSafetyEvents.clear()
             activeTelemetryFrames.clear()
+            eventDeduplicator.reset()
             lastFrameCaptureMs = 0L
         }
+        voiceAlerter.resetCooldowns()
     }
 
     private fun recordRelationalSafetyEvent(event: SafetyEvent, snapshot: TelemetrySnapshot) {
         synchronized(relationLock) {
             if (activeSafetyEvents.size >= MAX_SESSION_EVENTS) return
+            if (!eventDeduplicator.shouldRecord(event)) return
             val provisionalTripId = "trip_${activeRelationalDeviceId}_${activeRelationalStartMs}"
             val record = RelationMapper.toSafetyEventRecord(
                 tripId = provisionalTripId,

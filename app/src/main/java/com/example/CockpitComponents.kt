@@ -255,8 +255,8 @@ fun CockpitHeaderBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 HudMode.entries.forEach { mode ->
                     val selected = mode == hudMode
@@ -280,13 +280,15 @@ fun CockpitHeaderBanner(
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                         ) {
                             Text(
                                 text = mode.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) ElectricCyan else TextSecondary,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

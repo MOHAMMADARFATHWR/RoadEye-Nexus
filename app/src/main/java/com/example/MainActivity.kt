@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
                             onAutoReconnectChanged = viewModel::setAutoReconnectObd,
                             onPureOledChanged = viewModel::setPureOledBlack,
                             onAcousticSensingChanged = viewModel::setAcousticSensingEnabled,
+                            onVoiceAlertsChanged = viewModel::setVoiceAlertsEnabled,
                             onToggleStream = viewModel::toggleStreaming,
                             onRefreshDevices = viewModel::refreshHardwareAndDevices,
                             onSelectObd2Device = viewModel::connectObd2Device,
@@ -285,6 +286,7 @@ fun RoadEyeCockpitScreen(
     onAutoReconnectChanged: (Boolean) -> Unit,
     onPureOledChanged: (Boolean) -> Unit,
     onAcousticSensingChanged: (Boolean) -> Unit,
+    onVoiceAlertsChanged: (Boolean) -> Unit = {},
     onToggleStream: () -> Unit,
     onRefreshDevices: () -> Unit,
     onSelectObd2Device: (PairedBluetoothDevice) -> Unit,
@@ -632,6 +634,21 @@ fun RoadEyeCockpitScreen(
                                 )
                             }
 
+                            HudMode.TRIPS -> {
+                                TripsAndCloudPanel(
+                                    uiState = uiState,
+                                    onViewLastTripSummary = onViewLastTripSummary,
+                                    onExportStatsJson = onExportStatsJson,
+                                    onExportAllTripsJson = onExportAllTripsJson,
+                                    onSyncCloudQueue = onSyncCloudQueue,
+                                    onRefreshCloudRelations = onRefreshCloudRelations,
+                                    onDeleteCloudTrip = onDeleteCloudTrip,
+                                    onResetEvents = onResetEvents,
+                                    onSetEventsAutoResetInterval = onSetEventsAutoResetInterval,
+                                    onSignOut = onSignOut,
+                                )
+                            }
+
                             HudMode.SETTINGS -> {
                                 SettingsAndCalibrationPanel(
                                     uiState = uiState,
@@ -641,6 +658,7 @@ fun RoadEyeCockpitScreen(
                                     onAutoReconnectChanged = onAutoReconnectChanged,
                                     onPureOledChanged = onPureOledChanged,
                                     onAcousticSensingChanged = onAcousticSensingChanged,
+                                    onVoiceAlertsChanged = onVoiceAlertsChanged,
                                     onCalibrateImu = onCalibrateImu,
                                     onResetCalibration = onResetCalibration,
                                     onScanDtcs = onScanDtcs,
@@ -652,12 +670,6 @@ fun RoadEyeCockpitScreen(
                                     onRequestNotificationPermission = requestNotificationPermission,
                                     onOpenPromotedSettings = onOpenPromotedSettings,
                                     onOpenBatterySettings = onOpenBatterySettings,
-                                    onSyncCloudQueue = onSyncCloudQueue,
-                                    onRefreshCloudRelations = onRefreshCloudRelations,
-                                    onDeleteCloudTrip = onDeleteCloudTrip,
-                                    onResetEvents = onResetEvents,
-                                    onSetEventsAutoResetInterval = onSetEventsAutoResetInterval,
-                                    onSignOut = onSignOut,
                                 )
                             }
                         }

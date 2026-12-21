@@ -32,7 +32,8 @@ data class TripJsonSharePayload(
 
 enum class HudMode(val label: String) {
     COCKPIT("COCKPIT"),
-    RACE("RACE HUD"),
+    RACE("RACE"),
+    TRIPS("TRIPS"),
     SETTINGS("SETUP"),
 }
 
@@ -243,6 +244,10 @@ class RoadEyeViewModel(application: Application) :
 
     fun setLiveIslandEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setLiveIslandEnabled(enabled) }
+    }
+
+    fun setVoiceAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVoiceAlertsEnabled(enabled) }
     }
 
     fun acknowledgeLiveIslandAlert() {

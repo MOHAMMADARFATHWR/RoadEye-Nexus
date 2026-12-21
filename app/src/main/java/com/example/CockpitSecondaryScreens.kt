@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -269,6 +271,7 @@ fun SettingsAndCalibrationPanel(
     onAutoReconnectChanged: (Boolean) -> Unit,
     onPureOledChanged: (Boolean) -> Unit,
     onAcousticSensingChanged: (Boolean) -> Unit,
+    onVoiceAlertsChanged: (Boolean) -> Unit = {},
     onCalibrateImu: () -> Unit,
     onResetCalibration: () -> Unit,
     onScanDtcs: () -> Unit,
@@ -280,12 +283,6 @@ fun SettingsAndCalibrationPanel(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenPromotedSettings: () -> Unit = {},
     onOpenBatterySettings: () -> Unit = {},
-    onSyncCloudQueue: () -> Unit = {},
-    onRefreshCloudRelations: () -> Unit = {},
-    onDeleteCloudTrip: (String) -> Unit = {},
-    onResetEvents: () -> Unit = {},
-    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit = {},
-    onSignOut: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -419,6 +416,30 @@ fun SettingsAndCalibrationPanel(
                     checked = uiState.settings.acousticSensingEnabled,
                     onCheckedChange = onAcousticSensingChanged,
                     modifier = Modifier.testTag("acoustic_sensing_switch"),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.voice_alerts_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.voice_alerts_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                }
+                Switch(
+                    checked = uiState.settings.voiceAlertsEnabled,
+                    onCheckedChange = onVoiceAlertsChanged,
+                    modifier = Modifier.testTag("voice_alerts_switch"),
                 )
             }
         }
@@ -626,6 +647,106 @@ fun SettingsAndCalibrationPanel(
                             text = "All (${uiState.tripExportState.savedSessions.size})",
                             color = ElectricCyan,
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TripsAndCloudPanel(
+    uiState: CockpitUiState,
+    onViewLastTripSummary: () -> Unit,
+    onExportStatsJson: () -> Unit,
+    onExportAllTripsJson: () -> Unit,
+    onSyncCloudQueue: () -> Unit,
+    onRefreshCloudRelations: () -> Unit,
+    onDeleteCloudTrip: (String) -> Unit,
+    onResetEvents: () -> Unit,
+    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit,
+    onSignOut: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("trips_tab_panel"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        HudCard(
+            title = stringResource(R.string.trips_latest_summary_title),
+            icon = Icons.Default.History,
+            iconContentDescription = "Trip history and exports",
+            accentColor = SignalEmerald,
+            trailingBadge = {
+                StatusPill(
+                    label = "${uiState.tripExportState.savedSessions.size} SAVED",
+                    color = SignalEmerald,
+                )
+            },
+        ) {
+            val latest = uiState.lastTripSummary
+            if (latest != null) {
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "Latest: %.1f km/h avg · %.1f m Δalt · Road %d/100 · %d samples",
+                        latest.averageSpeedKmh,
+                        latest.maxAltitudeChangeM,
+                        latest.averageRoadScore,
+                        latest.sampleCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            } else {
+                Text(
+                    text = "Complete a telemetry stream or recording to generate a trip summary and sync it to Cloud Firestore.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onViewLastTripSummary,
+                    enabled = latest != null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("trips_view_last_summary_button"),
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                ) {
+                    Text("View Summary", color = ElectricCyan, maxLines = 1)
+                }
+                Button(
+                    onClick = onExportStatsJson,
+                    enabled = latest != null && !uiState.isExportingTripJson,
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .testTag("trips_export_stats_json_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SignalEmerald,
+                        contentColor = Color(0xFF002110),
+                    ),
+                ) {
+                    Text(
+                        text = if (uiState.isExportingTripJson) "Exporting..." else "Export JSON",
+                        maxLines = 1,
+                    )
+                }
+                if (uiState.tripExportState.savedSessions.size > 1) {
+                    OutlinedButton(
+                        onClick = onExportAllTripsJson,
+                        enabled = !uiState.isExportingTripJson,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                        border = BorderStroke(1.dp, AmberTelemetry.copy(alpha = 0.65f)),
+                    ) {
+                        Text("All", color = AmberTelemetry)
                     }
                 }
             }

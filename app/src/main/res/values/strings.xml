@@ -58,4 +58,7 @@
     <string name="cloud_events_reset_dialog_body">This removes all safety_events records for your signed-in account from Cloud Firestore and clears any queued or active session events. Trips, devices, vehicles, and frames are kept.</string>
     <string name="cloud_events_reset_confirm">Reset</string>
     <string name="cloud_events_reset_cancel">Cancel</string>
+    <string name="voice_alerts_title">Voice Safety Callouts (TTS)</string>
+    <string name="voice_alerts_desc">Optional on-device spoken alerts for hard braking, impacts, and link drops</string>
+    <string name="trips_latest_summary_title">TRIP HISTORY &amp; EXPORTS</string>
 </resources>

@@ -298,4 +298,51 @@ class FirestoreRelationUnitTest {
         assertTrue(FirestoreRelationRepository.shouldAutoResetEvents(oneHour, base, base + oneHour.durationMs))
         assertTrue(FirestoreRelationRepository.shouldAutoResetEvents(oneHour, base, base + oneHour.durationMs + 5_000L))
     }
+
+    @Test
+    fun safetyEventDeduplicator_suppressesRepeatsWithinCooldownAndResetsCleanly() {
+        val dedup = SafetyEventDeduplicator(
+            collisionCooldownMs = 8_000L,
+            potholeCooldownMs = 5_000L,
+            hardwareCooldownMs = 30_000L,
+        )
+        val t0 = 1_735_000_000_000L
+        assertFalse(dedup.shouldRecord(SafetyEvent.None, t0))
+
+        // Pothole repeat within 5s suppressed; allowed at +5s
+        assertTrue(dedup.shouldRecord(SafetyEvent.PotholeImpact(55, 2.8f, 11f, t0)))
+        assertFalse(dedup.shouldRecord(SafetyEvent.PotholeImpact(50, 3.0f, 12f, t0 + 2_000L)))
+        assertTrue(dedup.shouldRecord(SafetyEvent.PotholeImpact(48, 3.2f, 13f, t0 + 5_000L)))
+
+        // Distinct disconnected hardware components track independent cooldowns
+        assertTrue(dedup.shouldRecord(SafetyEvent.HardwareDisconnected(DisconnectedHardware.OBD2, "drop", t0)))
+        assertFalse(dedup.shouldRecord(SafetyEvent.HardwareDisconnected(DisconnectedHardware.OBD2, "drop", t0 + 10_000L)))
+        assertTrue(dedup.shouldRecord(SafetyEvent.HardwareDisconnected(DisconnectedHardware.GNSS, "no fix", t0 + 1_000L)))
+        assertEquals(2, dedup.suppressedCount())
+
+        dedup.reset()
+        assertEquals(0, dedup.suppressedCount())
+        assertTrue(dedup.shouldRecord(SafetyEvent.HardwareDisconnected(DisconnectedHardware.OBD2, "drop", t0 + 11_000L)))
+    }
+
+    @Test
+    fun safetyVoiceAlerter_buildsConcisePromptsForCriticalEvents() {
+        assertNull(SafetyVoiceAlerter.buildSpokenPrompt(SafetyEvent.None))
+        assertEquals(
+            "Warning, hard braking detected",
+            SafetyVoiceAlerter.buildSpokenPrompt(SafetyEvent.CollisionRisk(0.75f, 60, 1000L)),
+        )
+        assertEquals(
+            "Road impact detected",
+            SafetyVoiceAlerter.buildSpokenPrompt(SafetyEvent.PotholeImpact(45, 3.1f, 12.2f, 1000L)),
+        )
+        assertEquals(
+            "OBD link lost",
+            SafetyVoiceAlerter.buildSpokenPrompt(SafetyEvent.HardwareDisconnected(DisconnectedHardware.OBD2, "lost", 1000L)),
+        )
+        assertEquals(
+            "GPS signal lost",
+            SafetyVoiceAlerter.buildSpokenPrompt(SafetyEvent.HardwareDisconnected(DisconnectedHardware.GNSS, "lost", 1000L)),
+        )
+    }
 }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -75,6 +77,7 @@ import java.util.Locale
  * relational schema (PK/FK edges), sync controls, and an interactive table viewer across
  * `trips`, `devices`, `vehicles`, `safety_events`, and `telemetry_frames`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FirestoreRelationTablePanel(
     cloudState: CloudRelationState,
@@ -89,6 +92,7 @@ fun FirestoreRelationTablePanel(
     var activeTab by remember { mutableStateOf(RelationTableTab.TRIPS) }
     var expandedTripId by remember { mutableStateOf<String?>(null) }
     var showResetEventsDialog by remember { mutableStateOf(false) }
+    var severityFilter by remember { mutableStateOf(EventSeverityFilter.ALL) }
 
     val statusAccent = when (cloudState.connectionState) {
         CloudConnectionState.CONNECTED -> SignalEmerald
@@ -250,30 +254,24 @@ fun FirestoreRelationTablePanel(
 
         HorizontalDivider(color = CockpitOutline.copy(alpha = 0.55f))
 
-        // Relational schema foreign-key legend
+        // Compact relational schema chips (no truncated table names on narrow phones)
         Text(
             text = "RELATIONAL SCHEMA (/users/{uid}/...)",
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary,
         )
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, CockpitOutline.copy(alpha = 0.7f)),
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("firestore_schema_map"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                SchemaRelationRow("devices", "PK: deviceId", "${cloudState.counts.devices}")
-                SchemaRelationRow("vehicles", "PK: vehicleId · FK → devices", "${cloudState.counts.vehicles}")
-                SchemaRelationRow("trips", "PK: tripId · FK → devices, vehicles", "${cloudState.counts.trips}")
-                SchemaRelationRow("safety_events", "PK: eventId · FK → trips, devices", "${cloudState.counts.safetyEvents}")
-                SchemaRelationRow("telemetry_frames", "PK: frameId · FK → trips, devices", "${cloudState.counts.telemetryFrames}")
-            }
+            CompactSchemaChip("devices", "PK", cloudState.counts.devices, ElectricCyan)
+            CompactSchemaChip("vehicles", "FK→dev", cloudState.counts.vehicles, AmberTelemetry)
+            CompactSchemaChip("trips", "FK→dev,veh", cloudState.counts.trips, SignalEmerald)
+            CompactSchemaChip("safety_events", "FK→trip", cloudState.counts.safetyEvents, AlertCrimson)
+            CompactSchemaChip("telemetry_frames", "FK→trip", cloudState.counts.telemetryFrames, ElectricCyan)
         }
 
         // Table selector tabs
@@ -371,10 +369,63 @@ fun FirestoreRelationTablePanel(
                 }
 
                 RelationTableTab.EVENTS -> {
-                    if (cloudState.safetyEvents.isEmpty()) {
-                        EmptyTableNotice("No safety events captured (potholes, collision risks, or hardware drops).")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        EventSeverityFilter.entries.forEach { filter ->
+                            val filterCount = if (filter.rawSeverity == null) {
+                                cloudState.safetyEvents.size
+                            } else {
+                                cloudState.safetyEvents.count { it.severity == filter.rawSeverity }
+                            }
+                            val selected = severityFilter == filter
+                            val pillColor = when (filter) {
+                                EventSeverityFilter.CRITICAL -> AlertCrimson
+                                EventSeverityFilter.WARNING -> AmberTelemetry
+                                EventSeverityFilter.CAUTION -> ElectricCyan
+                                EventSeverityFilter.ALL -> SignalEmerald
+                            }
+                            Surface(
+                                onClick = { severityFilter = filter },
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selected) pillColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, if (selected) pillColor else CockpitOutline),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("events_filter_${filter.name.lowercase(Locale.US)}"),
+                            ) {
+                                Text(
+                                    text = "${filter.label} ($filterCount)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) pillColor else TextSecondary,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    val filteredEvents = remember(cloudState.safetyEvents, severityFilter) {
+                        if (severityFilter.rawSeverity == null) {
+                            cloudState.safetyEvents
+                        } else {
+                            cloudState.safetyEvents.filter { it.severity == severityFilter.rawSeverity }
+                        }
+                    }
+                    if (filteredEvents.isEmpty()) {
+                        EmptyTableNotice(
+                            if (cloudState.safetyEvents.isEmpty()) {
+                                "No safety events captured (potholes, collision risks, or hardware drops)."
+                            } else {
+                                "No ${severityFilter.label.lowercase(Locale.US)} safety events match this filter."
+                            },
+                        )
                     } else {
-                        cloudState.safetyEvents.take(15).forEach { ev ->
+                        filteredEvents.take(15).forEach { ev ->
                             val evColor = when (ev.severity) {
                                 "CRITICAL" -> AlertCrimson
                                 "WARNING" -> AmberTelemetry
@@ -578,41 +629,54 @@ private fun EventsResetControlsCard(
 }
 
 @Composable
-private fun SchemaRelationRow(
+private fun CompactSchemaChip(
     table: String,
-    keys: String,
-    countLabel: String,
+    keyHint: String,
+    count: Long,
+    accent: Color,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
+        modifier = Modifier.testTag("schema_chip_$table"),
     ) {
-        Text(
-            text = table,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-            ),
-            color = ElectricCyan,
-            modifier = Modifier.width(118.dp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = keys,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = countLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
-            color = TextPrimary,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = table,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = accent,
+                maxLines = 1,
+            )
+            Text(
+                text = keyHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+                maxLines = 1,
+            )
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = accent.copy(alpha = 0.16f),
+            ) {
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
     }
 }
 

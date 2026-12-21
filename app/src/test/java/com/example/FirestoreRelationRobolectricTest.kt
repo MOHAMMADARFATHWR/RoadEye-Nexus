@@ -192,4 +192,69 @@ class FirestoreRelationRobolectricTest {
         composeRule.onNodeWithTag("confirm_reset_events_button").performClick()
         assertTrue(resetCalled)
     }
+
+    @Test
+    fun firestorePanel_filtersEventsBySeverityAndShowsCompactSchemaChips() {
+        val base = sampleState()
+        val criticalEvent = SafetyEventRecord(
+            eventId = "ev_crit",
+            userId = "uid_123",
+            tripId = base.trips.single().trip.tripId,
+            deviceId = base.devices.single().deviceId,
+            eventType = "COLLISION_RISK",
+            severity = "CRITICAL",
+            detail = "0.78G deceleration at 72 km/h",
+            detectedAtMs = 1_735_000_060_000L,
+        )
+        val state = base.copy(
+            counts = base.counts.copy(safetyEvents = 2),
+            safetyEvents = listOf(criticalEvent) + base.safetyEvents,
+        )
+
+        composeRule.setContent {
+            RoadEyeNexusTheme(pureOledBlack = true) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    FirestoreRelationTablePanel(
+                        cloudState = state,
+                        onSyncNow = {},
+                        onRefresh = {},
+                        onDeleteTrip = {},
+                        onSignOut = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("schema_chip_telemetry_frames").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("firestore_table_content").performScrollTo()
+        composeRule.onNodeWithTag("firestore_tab_events").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("events_filter_critical").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("COLLISION_RISK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("POTHOLE_IMPACT").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("events_filter_critical").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("COLLISION_RISK").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("POTHOLE_IMPACT").assertDoesNotExist()
+    }
+
+    @Test
+    fun cockpitHeaderBanner_switchesToTripsTab() {
+        var selected = HudMode.COCKPIT
+        composeRule.setContent {
+            RoadEyeNexusTheme(pureOledBlack = true) {
+                CockpitHeaderBanner(
+                    streamerStatus = StreamerStatus(),
+                    recordingStatus = RecordingStatus(),
+                    deviceId = "RoadEye_Node01",
+                    hudMode = selected,
+                    onHudModeSelected = { selected = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("hud_mode_trips").assertIsDisplayed().performClick()
+        assertEquals(HudMode.TRIPS, selected)
+    }
 }
