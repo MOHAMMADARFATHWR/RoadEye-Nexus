@@ -30,6 +30,15 @@ data class TelemetrySettings(
     val acousticSensingEnabled: Boolean = true,
     val liveIslandEnabled: Boolean = true,
     val voiceAlertsEnabled: Boolean = false,
+    val voicePotholesEnabled: Boolean = true,
+    val voiceBrakingEnabled: Boolean = true,
+    val voiceHardwareEnabled: Boolean = false,
+    val voiceCommunityEnabled: Boolean = true,
+    val voiceSpeechRate: Float = 1.0f,
+    val communityAlertsEnabled: Boolean = true,
+    val communityAlertRadiusM: Int = CommunityHazardSpatial.DEFAULT_ALERT_RADIUS_M,
+    val autoReportMlHazards: Boolean = true,
+    val onDeviceMlEnabled: Boolean = true,
     val accelBiasX: Float = 0f,
     val accelBiasY: Float = 0f,
     val gyroBiasX: Float = 0f,
@@ -55,6 +64,16 @@ class TelemetryPreferencesRepository(context: Context) {
             acousticSensingEnabled = prefs[KEY_ACOUSTIC_SENSING_ENABLED] ?: true,
             liveIslandEnabled = prefs[KEY_LIVE_ISLAND_ENABLED] ?: true,
             voiceAlertsEnabled = prefs[KEY_VOICE_ALERTS_ENABLED] ?: false,
+            voicePotholesEnabled = prefs[KEY_VOICE_POTHOLES_ENABLED] ?: true,
+            voiceBrakingEnabled = prefs[KEY_VOICE_BRAKING_ENABLED] ?: true,
+            voiceHardwareEnabled = prefs[KEY_VOICE_HARDWARE_ENABLED] ?: false,
+            voiceCommunityEnabled = prefs[KEY_VOICE_COMMUNITY_ENABLED] ?: true,
+            voiceSpeechRate = (prefs[KEY_VOICE_SPEECH_RATE] ?: 1.0f).coerceIn(0.75f, 1.5f),
+            communityAlertsEnabled = prefs[KEY_COMMUNITY_ALERTS_ENABLED] ?: true,
+            communityAlertRadiusM = prefs[KEY_COMMUNITY_ALERT_RADIUS_M]
+                ?: CommunityHazardSpatial.DEFAULT_ALERT_RADIUS_M,
+            autoReportMlHazards = prefs[KEY_AUTO_REPORT_ML_HAZARDS] ?: true,
+            onDeviceMlEnabled = prefs[KEY_ON_DEVICE_ML_ENABLED] ?: true,
             accelBiasX = prefs[KEY_ACCEL_BIAS_X] ?: 0f,
             accelBiasY = prefs[KEY_ACCEL_BIAS_Y] ?: 0f,
             gyroBiasX = prefs[KEY_GYRO_BIAS_X] ?: 0f,
@@ -112,6 +131,42 @@ class TelemetryPreferencesRepository(context: Context) {
         dataStore.edit { it[KEY_VOICE_ALERTS_ENABLED] = enabled }
     }
 
+    suspend fun setVoicePotholesEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_VOICE_POTHOLES_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceBrakingEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_VOICE_BRAKING_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceHardwareEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_VOICE_HARDWARE_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceCommunityEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_VOICE_COMMUNITY_ENABLED] = enabled }
+    }
+
+    suspend fun setVoiceSpeechRate(rate: Float) {
+        dataStore.edit { it[KEY_VOICE_SPEECH_RATE] = rate.coerceIn(0.75f, 1.5f) }
+    }
+
+    suspend fun setCommunityAlertsEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_COMMUNITY_ALERTS_ENABLED] = enabled }
+    }
+
+    suspend fun setCommunityAlertRadiusM(radiusM: Int) {
+        dataStore.edit { it[KEY_COMMUNITY_ALERT_RADIUS_M] = radiusM.coerceIn(150, 2000) }
+    }
+
+    suspend fun setAutoReportMlHazards(enabled: Boolean) {
+        dataStore.edit { it[KEY_AUTO_REPORT_ML_HAZARDS] = enabled }
+    }
+
+    suspend fun setOnDeviceMlEnabled(enabled: Boolean) {
+        dataStore.edit { it[KEY_ON_DEVICE_ML_ENABLED] = enabled }
+    }
+
     suspend fun setCalibrationOffsets(
         accelBiasX: Float,
         accelBiasY: Float,
@@ -141,6 +196,15 @@ class TelemetryPreferencesRepository(context: Context) {
         val KEY_ACOUSTIC_SENSING_ENABLED = booleanPreferencesKey("acoustic_sensing_enabled")
         val KEY_LIVE_ISLAND_ENABLED = booleanPreferencesKey("live_island_enabled")
         val KEY_VOICE_ALERTS_ENABLED = booleanPreferencesKey("voice_alerts_enabled")
+        val KEY_VOICE_POTHOLES_ENABLED = booleanPreferencesKey("voice_potholes_enabled")
+        val KEY_VOICE_BRAKING_ENABLED = booleanPreferencesKey("voice_braking_enabled")
+        val KEY_VOICE_HARDWARE_ENABLED = booleanPreferencesKey("voice_hardware_enabled")
+        val KEY_VOICE_COMMUNITY_ENABLED = booleanPreferencesKey("voice_community_enabled")
+        val KEY_VOICE_SPEECH_RATE = floatPreferencesKey("voice_speech_rate")
+        val KEY_COMMUNITY_ALERTS_ENABLED = booleanPreferencesKey("community_alerts_enabled")
+        val KEY_COMMUNITY_ALERT_RADIUS_M = intPreferencesKey("community_alert_radius_m")
+        val KEY_AUTO_REPORT_ML_HAZARDS = booleanPreferencesKey("auto_report_ml_hazards")
+        val KEY_ON_DEVICE_ML_ENABLED = booleanPreferencesKey("on_device_ml_enabled")
         val KEY_ACCEL_BIAS_X = floatPreferencesKey("accel_bias_x")
         val KEY_ACCEL_BIAS_Y = floatPreferencesKey("accel_bias_y")
         val KEY_GYRO_BIAS_X = floatPreferencesKey("gyro_bias_x")

@@ -344,3 +344,82 @@ test("Owner can cascade-delete trip, safety_events, and telemetry_frames in a Wr
   delBatch.delete(userRef.collection("trips").doc(tripId));
   await assertSucceeds(delBatch.commit());
 });
+
+function makeHazard(uid, overrides = {}) {
+  const ts = pastDate(5000);
+  return {
+    hazardType: "POTHOLE_IMPACT",
+    severity: "WARNING",
+    cellId: "cell_1313_7796",
+    latBucket: 26268,
+    lngBucket: 155924,
+    lat: 13.134,
+    lng: 77.962,
+    reportCount: 1,
+    reporterUids: [uid],
+    createdByUid: uid,
+    lastReportedAtMs: 1735000060000,
+    createdAt: ts,
+    updatedAt: ts,
+    ...overrides,
+  };
+}
+
+test("Community hazards: unauthenticated denied; multi-driver confirmation increments unique count once", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB).firestore();
+  const hazardId = "hz_pothole_26268_155924";
+
+  await assertFails(unauthDb.collection("community_hazards").where("cellId", "in", ["cell_1313_7796"]).get());
+  await assertFails(unauthDb.collection("community_hazards").doc(hazardId).set(makeHazard(ALICE)));
+
+  // Alice creates bucket with count 1
+  await assertSucceeds(aliceDb.collection("community_hazards").doc(hazardId).set(makeHazard(ALICE)));
+
+  // Spatial cell query matching Kotlin repository succeeds for signed-in Bob
+  await assertSucceeds(
+    bobDb.collection("community_hazards").where("cellId", "in", ["cell_1313_7796", "cell_1313_7797"]).get()
+  );
+
+  // Bob confirms same location -> count 2 and reporterUids append
+  await assertSucceeds(
+    bobDb.collection("community_hazards").doc(hazardId).update({
+      reportCount: 2,
+      reporterUids: [ALICE, BOB],
+      lastReportedAtMs: 1735000160000,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Bob cannot inflate reportCount again without a new unique UID
+  await assertFails(
+    bobDb.collection("community_hazards").doc(hazardId).update({
+      reportCount: 3,
+      reporterUids: [ALICE, BOB],
+      lastReportedAtMs: 1735000190000,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Bob cannot strip Alice from reporterUids or delete Alice's bucket
+  await assertFails(
+    bobDb.collection("community_hazards").doc(hazardId).update({
+      reportCount: 2,
+      reporterUids: [BOB],
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(bobDb.collection("community_hazards").doc(hazardId).delete());
+
+  // Same user can refresh timestamp without changing count
+  await assertSucceeds(
+    bobDb.collection("community_hazards").doc(hazardId).update({
+      lastReportedAtMs: 1735000200000,
+      updatedAt: pastDate(500),
+    })
+  );
+  // Creator can delete
+  await assertSucceeds(aliceDb.collection("community_hazards").doc(hazardId).delete());
+});
+

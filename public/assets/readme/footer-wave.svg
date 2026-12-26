@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 64" width="100%" role="img" aria-label="RoadEye Nexus Animated Footer Wave">
+  <defs>
+    <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#00E5FF" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#00E5FF" stop-opacity="0.8"/>
+      <stop offset="70%" stop-color="#00E676" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#00E676" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="64" rx="10" fill="#060A10"/>
+  <path fill="none" stroke="url(#waveGrad)" stroke-width="2"
+        d="M 0 32 Q 150 10 300 32 T 600 32 T 900 32 T 1200 32">
+    <animate attributeName="d"
+             values="M 0 32 Q 150 10 300 32 T 600 32 T 900 32 T 1200 32;
+                     M 0 32 Q 150 54 300 32 T 600 32 T 900 32 T 1200 32;
+                     M 0 32 Q 150 10 300 32 T 600 32 T 900 32 T 1200 32"
+             dur="4.5s" repeatCount="indefinite"/>
+  </path>
+  <path fill="none" stroke="#00E5FF" stroke-width="1.2" opacity="0.35"
+        d="M 0 36 Q 150 54 300 36 T 600 36 T 900 36 T 1200 36">
+    <animate attributeName="d"
+             values="M 0 36 Q 150 54 300 36 T 600 36 T 900 36 T 1200 36;
+                     M 0 36 Q 150 16 300 36 T 600 36 T 900 36 T 1200 36;
+                     M 0 36 Q 150 54 300 36 T 600 36 T 900 36 T 1200 36"
+             dur="5.2s" repeatCount="indefinite"/>
+  </path>
+</svg>

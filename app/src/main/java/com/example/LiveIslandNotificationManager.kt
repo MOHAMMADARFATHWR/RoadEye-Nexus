@@ -185,7 +185,11 @@ class LiveIslandNotificationManager(context: Context) {
             )
 
         val extras = Bundle().apply {
-            putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true)
+            if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+                putBoolean(Notification.EXTRA_REQUEST_PROMOTED_ONGOING, true)
+            } else {
+                putBoolean("android.requestPromotedOngoing", true)
+            }
         }
 
         val builder = Notification.Builder(appContext, LIVE_ISLAND_CHANNEL_ID)

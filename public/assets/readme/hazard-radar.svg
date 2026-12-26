@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 240" width="100%" role="img" aria-label="Animated Community Hazard Voice Radar">
+  <defs>
+    <linearGradient id="radBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060A10"/>
+      <stop offset="100%" stop-color="#0C1726"/>
+    </linearGradient>
+    <filter id="radGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="960" height="240" rx="16" fill="url(#radBg)" stroke="#1D3146" stroke-width="1.5"/>
+
+  <!-- Left Radar Scope -->
+  <g transform="translate(145, 120)">
+    <!-- 3x3 Spatial Cell Grid -->
+    <g stroke="#1C344A" stroke-width="1" fill="none">
+      <rect x="-90" y="-90" width="60" height="60"/>
+      <rect x="-30" y="-90" width="60" height="60"/>
+      <rect x="30" y="-90" width="60" height="60"/>
+      <rect x="-90" y="-30" width="60" height="60"/>
+      <rect x="-30" y="-30" width="60" height="60" stroke="#00E5FF" stroke-opacity="0.45"/>
+      <rect x="30" y="-30" width="60" height="60"/>
+      <rect x="-90" y="30" width="60" height="60"/>
+      <rect x="-30" y="30" width="60" height="60"/>
+      <rect x="30" y="30" width="60" height="60"/>
+    </g>
+
+    <circle r="86" fill="none" stroke="#00E5FF" stroke-opacity="0.22" stroke-width="1"/>
+    <circle r="56" fill="none" stroke="#00E5FF" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="4 4"/>
+    <circle r="28" fill="none" stroke="#00E676" stroke-opacity="0.45" stroke-width="1"/>
+
+    <!-- Heading Cone -->
+    <path d="M 0 0 L -38 -82 A 90 90 0 0 1 38 -82 Z" fill="#00E5FF" opacity="0.10"/>
+
+    <!-- Sweep -->
+    <g>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="3.8s" repeatCount="indefinite"/>
+      <line x1="0" y1="0" x2="0" y2="-86" stroke="#00E5FF" stroke-width="2" filter="url(#radGlow)"/>
+    </g>
+
+    <!-- Hazard Marker Ahead -->
+    <circle cx="14" cy="-52" r="5" fill="#FFB300"/>
+    <circle cx="14" cy="-52" r="5" fill="none" stroke="#FFB300" stroke-width="1.8">
+      <animate attributeName="r" values="5;22" dur="1.8s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;0" dur="1.8s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Braking Marker -->
+    <circle cx="-48" cy="-22" r="4" fill="#FF4D6D">
+      <animate attributeName="opacity" values="0.35;1;0.35" dur="1.4s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Driver Dot -->
+    <circle cx="0" cy="0" r="5" fill="#00E676" filter="url(#radGlow)"/>
+  </g>
+
+  <!-- Right Callout Panel -->
+  <g transform="translate(290, 40)">
+    <text x="0" y="18" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" letter-spacing="1.4" fill="#FFB300">GOOGLE MAPS–STYLE VOICE PROXIMITY RADAR</text>
+
+    <!-- Voice Prompt Bubble -->
+    <rect x="0" y="34" width="625" height="62" rx="12" fill="#132234" stroke="#FFB300" stroke-opacity="0.6" stroke-width="1.2"/>
+    <text x="20" y="61" font-family="system-ui, sans-serif" font-size="16" font-weight="700" fill="#FFFFFF">“Caution, pothole 300 metres ahead, reported by 4 drivers.”</text>
+
+    <!-- Animated Audio Waveform Bars -->
+    <g transform="translate(20, 74)" fill="#00E5FF">
+      <rect x="0" y="0" width="4" height="12" rx="2"><animate attributeName="height" values="4;14;4" dur="0.7s" repeatCount="indefinite"/></rect>
+      <rect x="9" y="0" width="4" height="10" rx="2"><animate attributeName="height" values="12;4;12" dur="0.6s" repeatCount="indefinite"/></rect>
+      <rect x="18" y="0" width="4" height="14" rx="2"><animate attributeName="height" values="6;16;6" dur="0.8s" repeatCount="indefinite"/></rect>
+      <rect x="27" y="0" width="4" height="8" rx="2"><animate attributeName="height" values="14;5;14" dur="0.65s" repeatCount="indefinite"/></rect>
+      <rect x="36" y="0" width="4" height="12" rx="2"><animate attributeName="height" values="5;13;5" dur="0.75s" repeatCount="indefinite"/></rect>
+    </g>
+    <text x="74" y="85" font-family="ui-monospace, monospace" font-size="11" fill="#8FA8C2">AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK · USAGE_ASSISTANCE_NAVIGATION_GUIDANCE</text>
+
+    <!-- Spatial Chips -->
+    <g transform="translate(0, 118)" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="146" height="32" rx="8" fill="#0F2133" stroke="#00E5FF" stroke-opacity="0.45"/>
+      <text x="73" y="20" text-anchor="middle" fill="#00E5FF">3×3 CELL (~1.1 km)</text>
+
+      <rect x="158" y="0" width="148" height="32" rx="8" fill="#0F2133" stroke="#00E676" stroke-opacity="0.45"/>
+      <text x="232" y="20" text-anchor="middle" fill="#00E676">250m · 500m · 1km</text>
+
+      <rect x="318" y="0" width="152" height="32" rx="8" fill="#0F2133" stroke="#FFB300" stroke-opacity="0.45"/>
+      <text x="394" y="20" text-anchor="middle" fill="#FFB300">LITERT AUTO-REPORT</text>
+
+      <rect x="482" y="0" width="143" height="32" rx="8" fill="#0F2133" stroke="#FF4D6D" stroke-opacity="0.45"/>
+      <text x="553" y="20" text-anchor="middle" fill="#FF4D6D">SPEED 0.85×–1.3×</text>
+    </g>
+  </g>
+</svg>

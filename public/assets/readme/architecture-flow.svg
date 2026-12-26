@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 300" width="100%" role="img" aria-label="RoadEye Nexus Animated Telemetry Architecture">
+  <defs>
+    <linearGradient id="bgFlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#060A10"/>
+      <stop offset="100%" stop-color="#0B1320"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1100" height="300" rx="16" fill="url(#bgFlow)" stroke="#1D3146" stroke-width="1.5"/>
+  <text x="28" y="34" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" letter-spacing="1.4" fill="#7D99B5">REAL-TIME TELEMETRY &amp; ON-DEVICE ML PIPELINE</text>
+
+  <!-- Connector Paths -->
+  <g fill="none" stroke="#1E344B" stroke-width="2.5">
+    <path d="M 245 84 C 295 84, 305 148, 355 148"/>
+    <path d="M 245 152 L 355 152"/>
+    <path d="M 245 220 C 295 220, 305 158, 355 158"/>
+
+    <path d="M 655 138 C 705 138, 720 82, 770 82"/>
+    <path d="M 655 152 L 770 152"/>
+    <path d="M 655 166 C 705 166, 720 222, 770 222"/>
+  </g>
+
+  <!-- Animated Data Packets -->
+  <circle r="4.5" fill="#00E5FF" filter="url(#glow)">
+    <animateMotion dur="2.1s" repeatCount="indefinite" path="M 245 84 C 295 84, 305 148, 355 148"/>
+  </circle>
+  <circle r="4.5" fill="#00E676" filter="url(#glow)">
+    <animateMotion dur="1.7s" repeatCount="indefinite" path="M 245 152 L 355 152"/>
+  </circle>
+  <circle r="4.5" fill="#FFB300" filter="url(#glow)">
+    <animateMotion dur="2.4s" repeatCount="indefinite" path="M 245 220 C 295 220, 305 158, 355 158"/>
+  </circle>
+
+  <circle r="4.5" fill="#00E5FF" filter="url(#glow)">
+    <animateMotion dur="1.8s" begin="0.4s" repeatCount="indefinite" path="M 655 138 C 705 138, 720 82, 770 82"/>
+  </circle>
+  <circle r="4.5" fill="#FFB300" filter="url(#glow)">
+    <animateMotion dur="2.0s" begin="0.2s" repeatCount="indefinite" path="M 655 152 L 770 152"/>
+  </circle>
+  <circle r="4.5" fill="#00E676" filter="url(#glow)">
+    <animateMotion dur="2.2s" begin="0.6s" repeatCount="indefinite" path="M 655 166 C 705 166, 720 222, 770 222"/>
+  </circle>
+
+  <!-- Left Column: Inputs -->
+  <g transform="translate(30, 56)">
+    <rect width="215" height="54" rx="10" fill="#0D1928" stroke="#00E5FF" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E5FF">9-DOF IMU + BARO</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">Accel, Gyro, Mag, 5 Hz hPa</text>
+  </g>
+  <g transform="translate(30, 125)">
+    <rect width="215" height="54" rx="10" fill="#0D1928" stroke="#00E676" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E676">GNSS + AUDIO MIC</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">Fused 2 Hz + in-memory dBFS</text>
+  </g>
+  <g transform="translate(30, 194)">
+    <rect width="215" height="54" rx="10" fill="#0D1928" stroke="#FFB300" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#FFB300">OBD-II ELM327 (BT)</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">Speed, RPM, Throttle, DTCs</text>
+  </g>
+
+  <!-- Center Core: Fusion & On-Device ML -->
+  <g transform="translate(355, 86)">
+    <rect width="300" height="132" rx="14" fill="#0E2030" stroke="#00E5FF" stroke-width="2">
+      <animate attributeName="stroke-opacity" values="0.65;1;0.65" dur="2.5s" repeatCount="indefinite"/>
+    </rect>
+    <text x="150" y="30" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#00E5FF">CORE FUSION &amp; LITERT 2.3 ML</text>
+    <line x1="20" y1="42" x2="280" y2="42" stroke="#1E3A54"/>
+    <text x="150" y="64" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#DCE8F5">8-Feature Neural Surface Classifier</text>
+    <text x="150" y="84" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" fill="#00E676">Welford Online Anomaly Baseline</text>
+    <text x="150" y="104" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">Event Deduplicator · Auto-Report Gate</text>
+    <circle cx="24" cy="24" r="4" fill="#00E676">
+      <animate attributeName="opacity" values="1;0.2;1" dur="1.1s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- Right Column: Outputs -->
+  <g transform="translate(770, 56)">
+    <rect width="300" height="54" rx="10" fill="#0D1928" stroke="#00E5FF" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E5FF">UDP 5005 BRIDGE + JSONL</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">10/20/50 Hz CRC-32 · Local Logs</text>
+  </g>
+  <g transform="translate(770, 125)">
+    <rect width="300" height="54" rx="10" fill="#0D1928" stroke="#FFB300" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#FFB300">LIVE ISLAND &amp; VOICE TTS</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">API 36 Updates · Audio Ducking · 0.85–1.3×</text>
+  </g>
+  <g transform="translate(770, 194)">
+    <rect width="300" height="54" rx="10" fill="#0D1928" stroke="#00E676" stroke-opacity="0.55"/>
+    <text x="16" y="23" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700" fill="#00E676">CLOUD FIRESTORE + RADAR</text>
+    <text x="16" y="40" font-family="system-ui, sans-serif" font-size="11" fill="#9BB0C5">5 User Tables + Shared Hazard Grid</text>
+  </g>
+</svg>

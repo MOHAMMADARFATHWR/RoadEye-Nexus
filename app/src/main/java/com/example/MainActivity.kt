@@ -171,6 +171,18 @@ class MainActivity : ComponentActivity() {
                             onPureOledChanged = viewModel::setPureOledBlack,
                             onAcousticSensingChanged = viewModel::setAcousticSensingEnabled,
                             onVoiceAlertsChanged = viewModel::setVoiceAlertsEnabled,
+                            onVoicePotholesChanged = viewModel::setVoicePotholesEnabled,
+                            onVoiceBrakingChanged = viewModel::setVoiceBrakingEnabled,
+                            onVoiceHardwareChanged = viewModel::setVoiceHardwareEnabled,
+                            onVoiceCommunityChanged = viewModel::setVoiceCommunityEnabled,
+                            onVoiceSpeechRateSelected = viewModel::setVoiceSpeechRate,
+                            onCommunityAlertsChanged = viewModel::setCommunityAlertsEnabled,
+                            onCommunityAlertRadiusSelected = viewModel::setCommunityAlertRadiusM,
+                            onAutoReportMlHazardsChanged = viewModel::setAutoReportMlHazards,
+                            onPreviewVoiceAlert = viewModel::previewVoiceAlert,
+                            onReportCommunityHazard = viewModel::reportCommunityHazard,
+                            onOnDeviceMlChanged = viewModel::setOnDeviceMlEnabled,
+                            onResetMlBaseline = viewModel::resetMlBaseline,
                             onToggleStream = viewModel::toggleStreaming,
                             onRefreshDevices = viewModel::refreshHardwareAndDevices,
                             onSelectObd2Device = viewModel::connectObd2Device,
@@ -287,6 +299,18 @@ fun RoadEyeCockpitScreen(
     onPureOledChanged: (Boolean) -> Unit,
     onAcousticSensingChanged: (Boolean) -> Unit,
     onVoiceAlertsChanged: (Boolean) -> Unit = {},
+    onVoicePotholesChanged: (Boolean) -> Unit = {},
+    onVoiceBrakingChanged: (Boolean) -> Unit = {},
+    onVoiceHardwareChanged: (Boolean) -> Unit = {},
+    onVoiceCommunityChanged: (Boolean) -> Unit = {},
+    onVoiceSpeechRateSelected: (Float) -> Unit = {},
+    onCommunityAlertsChanged: (Boolean) -> Unit = {},
+    onCommunityAlertRadiusSelected: (Int) -> Unit = {},
+    onAutoReportMlHazardsChanged: (Boolean) -> Unit = {},
+    onPreviewVoiceAlert: () -> Unit = {},
+    onReportCommunityHazard: (String) -> Unit = {},
+    onOnDeviceMlChanged: (Boolean) -> Unit = {},
+    onResetMlBaseline: () -> Unit = {},
     onToggleStream: () -> Unit,
     onRefreshDevices: () -> Unit,
     onSelectObd2Device: (PairedBluetoothDevice) -> Unit,
@@ -624,6 +648,28 @@ fun RoadEyeCockpitScreen(
                                             },
                                         )
                                     }
+
+                                    CommunityHazardCard(
+                                        hazardState = uiState.communityHazardState,
+                                        hasValidGpsFix = CommunityHazardSpatial.isValidCoordinate(
+                                            uiState.telemetry.sensors.gps.lat,
+                                            uiState.telemetry.sensors.gps.lng,
+                                        ),
+                                        isSignedIn = !uiState.cloudState.userId.isNullOrBlank(),
+                                        voiceAlertsEnabled = uiState.settings.voiceAlertsEnabled,
+                                        onReportPothole = {
+                                            onReportCommunityHazard(CommunityHazardRecord.HAZARD_POTHOLE)
+                                        },
+                                        onReportBraking = {
+                                            onReportCommunityHazard(CommunityHazardRecord.HAZARD_COLLISION)
+                                        },
+                                        onPreviewVoice = onPreviewVoiceAlert,
+                                    )
+
+                                    OnDeviceMlCard(
+                                        mlState = uiState.onDeviceMlState,
+                                        onResetBaseline = onResetMlBaseline,
+                                    )
                                 }
                             }
 
@@ -659,6 +705,16 @@ fun RoadEyeCockpitScreen(
                                     onPureOledChanged = onPureOledChanged,
                                     onAcousticSensingChanged = onAcousticSensingChanged,
                                     onVoiceAlertsChanged = onVoiceAlertsChanged,
+                                    onVoicePotholesChanged = onVoicePotholesChanged,
+                                    onVoiceBrakingChanged = onVoiceBrakingChanged,
+                                    onVoiceHardwareChanged = onVoiceHardwareChanged,
+                                    onVoiceCommunityChanged = onVoiceCommunityChanged,
+                                    onVoiceSpeechRateSelected = onVoiceSpeechRateSelected,
+                                    onCommunityAlertsChanged = onCommunityAlertsChanged,
+                                    onCommunityAlertRadiusSelected = onCommunityAlertRadiusSelected,
+                                    onAutoReportMlHazardsChanged = onAutoReportMlHazardsChanged,
+                                    onPreviewVoiceAlert = onPreviewVoiceAlert,
+                                    onOnDeviceMlChanged = onOnDeviceMlChanged,
                                     onCalibrateImu = onCalibrateImu,
                                     onResetCalibration = onResetCalibration,
                                     onScanDtcs = onScanDtcs,

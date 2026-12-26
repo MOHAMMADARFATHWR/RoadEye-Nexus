@@ -43,7 +43,7 @@
     <string name="live_island_enable_notifications">Enable Notifications</string>
     <string name="live_island_enable_promoted">Allow Live Updates</string>
     <string name="live_island_battery_settings">Battery Settings</string>
-    <string name="cloud_panel_title">CLOUD FIRESTORE · RELATIONS</string>
+    <string name="cloud_panel_title">CLOUD RELATIONS</string>
     <string name="cloud_panel_icon_cd">Firebase Firestore relational database sync</string>
     <string name="cloud_btn_sync">Sync</string>
     <string name="cloud_btn_refresh">Refresh</string>
@@ -61,4 +61,25 @@
     <string name="voice_alerts_title">Voice Safety Callouts (TTS)</string>
     <string name="voice_alerts_desc">Optional on-device spoken alerts for hard braking, impacts, and link drops</string>
     <string name="trips_latest_summary_title">TRIP HISTORY &amp; EXPORTS</string>
+    <string name="ml_card_title">ON-DEVICE ML ENGINE</string>
+    <string name="ml_card_icon_cd">Local machine learning inference</string>
+    <string name="ml_toggle_title">On-Device ML Inference (LiteRT)</string>
+    <string name="ml_toggle_desc">Runs neural surface classification and anomaly learning locally on-phone</string>
+    <string name="ml_reset_baseline">Reset</string>
+    <string name="ml_auto_report_title">Auto-Report ML Hazards</string>
+    <string name="ml_auto_report_desc">Shares high-confidence LiteRT hazard detections with nearby drivers</string>
+    <string name="community_radar_title">NEARBY HAZARD RADAR</string>
+    <string name="community_radar_icon_cd">Nearby community road hazard alerts</string>
+    <string name="community_alerts_title">Community Hazard Voice Radar</string>
+    <string name="community_alerts_desc">Announces distance and driver report counts ahead, like Google Maps</string>
+    <string name="community_report_pothole">Report Pothole</string>
+    <string name="community_report_braking">Report Braking</string>
+    <string name="community_test_voice">Test Voice</string>
+    <string name="community_alert_radius_label">Alert distance</string>
+    <string name="voice_categories_label">Speak alerts for</string>
+    <string name="voice_speed_label">Voice speed</string>
+    <string name="voice_cat_potholes">Potholes</string>
+    <string name="voice_cat_braking">Braking</string>
+    <string name="voice_cat_hardware">Links</string>
+    <string name="voice_cat_community">Radar</string>
 </resources>

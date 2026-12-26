@@ -124,13 +124,23 @@ class FirestoreRelationRobolectricTest {
         composeRule.onNodeWithText("driver@example.com").assertIsDisplayed()
 
         composeRule.onNodeWithTag("firestore_trip_row_$tripId").performScrollTo().performClick()
+        composeRule.onNodeWithText("ROAD ROUGHNESS · 100/100").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("firestore_trip_breakdown_$tripId", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Potholes: 1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Braking: 0").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Links: 0").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("FK deviceId → RoadEye Node 01").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("FK vehicleId → OBDII ELM327").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("firestore_delete_trip_$tripId").performScrollTo().performClick()
         assertEquals(tripId, deletedTripId)
 
-        composeRule.onNodeWithTag("firestore_tab_devices").performScrollTo().performClick()
+        // Collapse trip row so the tab strip is unobstructed in the test scroll container
+        composeRule.onNodeWithTag("firestore_trip_row_$tripId").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("firestore_tab_devices").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("RoadEye Node 01").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("firestore_tab_vehicles").performScrollTo().performClick()

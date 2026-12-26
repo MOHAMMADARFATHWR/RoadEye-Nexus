@@ -39,6 +39,8 @@ class TelemetrySessionController private constructor(context: Context) {
     val liveIslandNotificationManager = LiveIslandNotificationManager(appContext)
     val voiceAlerter = SafetyVoiceAlerter(appContext)
     val eventDeduplicator = SafetyEventDeduplicator()
+    val communityHazardRepository = CommunityHazardRepository(appContext, voiceAlerter)
+    val onDeviceMlManager = OnDeviceMlManager(appContext)
     val udpStreamer = UdpTelemetryStreamer(
         context = appContext,
         stateHolder = stateHolder,
@@ -102,13 +104,35 @@ class TelemetrySessionController private constructor(context: Context) {
             }
             voiceAlerter.resetCooldowns()
         }
+        onDeviceMlManager.onHazardDetected = { surfaceLabel, confidence, anomalyScore, snapshot, detectedAtMs ->
+            communityHazardRepository.reportFromMlDetection(
+                surfaceLabel = surfaceLabel,
+                confidence = confidence,
+                anomalyScore = anomalyScore,
+                snapshot = snapshot,
+                detectedAtMs = detectedAtMs,
+            )
+        }
         controllerScope.launch {
             cloudRelationRepository.loadPersistedState()
         }
         controllerScope.launch {
             preferencesRepository.settingsFlow.collect { settings ->
                 acousticSensingEnabled = settings.acousticSensingEnabled
+                voiceAlerter.configureVoice(
+                    potholesEnabled = settings.voicePotholesEnabled,
+                    brakingEnabled = settings.voiceBrakingEnabled,
+                    hardwareEnabled = settings.voiceHardwareEnabled,
+                    communityEnabled = settings.voiceCommunityEnabled,
+                    speechRate = settings.voiceSpeechRate,
+                )
                 voiceAlerter.setEnabled(settings.voiceAlertsEnabled)
+                communityHazardRepository.configure(
+                    enabled = settings.communityAlertsEnabled,
+                    alertRadiusM = settings.communityAlertRadiusM,
+                    autoReportMlHazards = settings.autoReportMlHazards,
+                )
+                onDeviceMlManager.setEnabled(settings.onDeviceMlEnabled)
                 lastKnownObdName = settings.lastObdDeviceName
                 lastKnownObdAddress = settings.lastObdDeviceAddress
                 sensorManager.setCalibrationOffsets(
@@ -155,8 +179,12 @@ class TelemetrySessionController private constructor(context: Context) {
                 )
             }.collect { mapped ->
                 _liveIslandState.value = mapped
+                val latestSnapshot = stateHolder.snapshot()
+                onDeviceMlManager.onTelemetrySnapshot(latestSnapshot)
+                communityHazardRepository.onTelemetrySnapshot(latestSnapshot)
                 if (mapped.isActive && mapped.safetyEvent !is SafetyEvent.None) {
-                    recordRelationalSafetyEvent(mapped.safetyEvent, stateHolder.snapshot())
+                    recordRelationalSafetyEvent(mapped.safetyEvent, latestSnapshot)
+                    communityHazardRepository.reportFromSafetyEvent(mapped.safetyEvent, latestSnapshot)
                     voiceAlerter.announceIfDue(mapped.safetyEvent)
                 }
             }
@@ -180,6 +208,7 @@ class TelemetrySessionController private constructor(context: Context) {
         isSensorsActive = true
         sensorManager.start()
         deviceDiagnosticsManager.start()
+        onDeviceMlManager.start()
         syncAudioCaptureState()
         refreshLiveIslandCapabilities()
     }
@@ -211,6 +240,34 @@ class TelemetrySessionController private constructor(context: Context) {
         liveIslandMapper.acknowledgeActiveAlert()
         liveIslandNotificationManager.cancelSafetyAlert()
         liveIslandRefreshSignal.value = System.currentTimeMillis()
+    }
+
+    fun resetMlBaseline() {
+        onDeviceMlManager.resetBaseline()
+    }
+
+    fun previewVoiceAlert(): Boolean {
+        controllerScope.launch {
+            preferencesRepository.setVoiceAlertsEnabled(true)
+        }
+        return voiceAlerter.speakPreview()
+    }
+
+    fun reportCommunityHazardNow(hazardType: String) {
+        val gps = stateHolder.snapshot().sensors.gps
+        val severity = if (hazardType == CommunityHazardRecord.HAZARD_COLLISION) {
+            LiveIslandSeverity.CRITICAL.name
+        } else {
+            LiveIslandSeverity.WARNING.name
+        }
+        controllerScope.launch {
+            communityHazardRepository.reportOrConfirmHazard(
+                hazardType = hazardType,
+                severity = severity,
+                lat = gps.lat,
+                lng = gps.lng,
+            )
+        }
     }
 
     fun onLiveIslandNotificationDismissed() {
@@ -395,6 +452,7 @@ class TelemetrySessionController private constructor(context: Context) {
     }
 
     fun bindCloudUser(uid: String, email: String?) {
+        communityHazardRepository.bindUser(uid)
         controllerScope.launch {
             val deviceId = runCatching { preferencesRepository.settingsFlow.first().deviceId }
                 .getOrDefault(stateHolder.stateFlow.value.deviceId)
@@ -405,6 +463,7 @@ class TelemetrySessionController private constructor(context: Context) {
 
     fun onCloudSignOut() {
         cloudRelationRepository.onSignedOut()
+        communityHazardRepository.onSignedOut()
         voiceAlerter.resetCooldowns()
     }
 

@@ -167,7 +167,8 @@ fun LiveBeaconStatusPill(
 }
 
 /**
- * Vertical slide-and-fade numeric readout transition for fast-changing telemetry counters.
+ * Crisp non-overlapping tabular-numeral readout for fast-changing telemetry counters.
+ * Uses `tnum` (tabular figures) so rapid updates never jitter horizontally or ghost/overlap.
  */
 @Composable
 fun AnimatedNumericReadout(
@@ -176,27 +177,15 @@ fun AnimatedNumericReadout(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedContent(
-        targetState = text,
-        transitionSpec = {
-            (slideInVertically(animationSpec = tween(160)) { height -> height / 3 } +
-                fadeIn(animationSpec = tween(140)))
-                .togetherWith(
-                    slideOutVertically(animationSpec = tween(160)) { height -> -height / 3 } +
-                        fadeOut(animationSpec = tween(120)),
-                )
-                .using(SizeTransform(clip = false))
-        },
-        label = "numeric_digit_transition",
-        modifier = modifier,
-    ) { targetText ->
-        Text(
-            text = targetText,
-            style = style,
-            color = color,
-            maxLines = 1,
-        )
-    }
+    Text(
+        text = text,
+        style = style.copy(fontFeatureSettings = "tnum"),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        modifier = modifier.clipToBounds(),
+    )
 }
 
 /**

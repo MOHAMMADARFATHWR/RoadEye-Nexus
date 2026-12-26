@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AlertCrimson
 import com.example.ui.theme.AmberTelemetry
 import com.example.ui.theme.CockpitOutline
+import com.example.ui.theme.CockpitSurfaceElevated
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.SignalEmerald
 import com.example.ui.theme.TextSecondary
@@ -262,6 +265,7 @@ private fun AttitudeAndGForceScope(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsAndCalibrationPanel(
     uiState: CockpitUiState,
@@ -272,6 +276,16 @@ fun SettingsAndCalibrationPanel(
     onPureOledChanged: (Boolean) -> Unit,
     onAcousticSensingChanged: (Boolean) -> Unit,
     onVoiceAlertsChanged: (Boolean) -> Unit = {},
+    onVoicePotholesChanged: (Boolean) -> Unit = {},
+    onVoiceBrakingChanged: (Boolean) -> Unit = {},
+    onVoiceHardwareChanged: (Boolean) -> Unit = {},
+    onVoiceCommunityChanged: (Boolean) -> Unit = {},
+    onVoiceSpeechRateSelected: (Float) -> Unit = {},
+    onCommunityAlertsChanged: (Boolean) -> Unit = {},
+    onCommunityAlertRadiusSelected: (Int) -> Unit = {},
+    onAutoReportMlHazardsChanged: (Boolean) -> Unit = {},
+    onPreviewVoiceAlert: () -> Unit = {},
+    onOnDeviceMlChanged: (Boolean) -> Unit = {},
     onCalibrateImu: () -> Unit,
     onResetCalibration: () -> Unit,
     onScanDtcs: () -> Unit,
@@ -442,6 +456,220 @@ fun SettingsAndCalibrationPanel(
                     modifier = Modifier.testTag("voice_alerts_switch"),
                 )
             }
+
+            if (uiState.settings.voiceAlertsEnabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.voice_categories_label).uppercase(Locale.US),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val categories = listOf(
+                            Triple(
+                                stringResource(R.string.voice_cat_potholes),
+                                uiState.settings.voicePotholesEnabled,
+                                "voice_cat_potholes_chip",
+                            ) to onVoicePotholesChanged,
+                            Triple(
+                                stringResource(R.string.voice_cat_braking),
+                                uiState.settings.voiceBrakingEnabled,
+                                "voice_cat_braking_chip",
+                            ) to onVoiceBrakingChanged,
+                            Triple(
+                                stringResource(R.string.voice_cat_hardware),
+                                uiState.settings.voiceHardwareEnabled,
+                                "voice_cat_hardware_chip",
+                            ) to onVoiceHardwareChanged,
+                            Triple(
+                                stringResource(R.string.voice_cat_community),
+                                uiState.settings.voiceCommunityEnabled,
+                                "voice_cat_community_chip",
+                            ) to onVoiceCommunityChanged,
+                        )
+                        categories.forEach { (meta, onToggle) ->
+                            val (label, enabled, tag) = meta
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (enabled) ElectricCyan.copy(alpha = 0.2f) else CockpitSurfaceElevated,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (enabled) ElectricCyan else CockpitOutline,
+                                ),
+                                onClick = { onToggle(!enabled) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(tag),
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (enabled) ElectricCyan else TextSecondary,
+                                    fontWeight = if (enabled) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(R.string.voice_speed_label).uppercase(Locale.US),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val speeds = listOf(
+                            0.85f to "0.85×",
+                            1.0f to "1.0×",
+                            1.15f to "1.15×",
+                            1.3f to "1.3×",
+                        )
+                        speeds.forEach { (rate, label) ->
+                            val selected = kotlin.math.abs(uiState.settings.voiceSpeechRate - rate) < 0.04f
+                            ChipButton(
+                                label = label,
+                                selected = selected,
+                                accent = SignalEmerald,
+                                onClick = { onVoiceSpeechRateSelected(rate) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("voice_speed_${label.replace(".", "_").replace("×", "")}_chip"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.community_alerts_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.community_alerts_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                }
+                Switch(
+                    checked = uiState.settings.communityAlertsEnabled,
+                    onCheckedChange = onCommunityAlertsChanged,
+                    modifier = Modifier.testTag("community_alerts_switch"),
+                )
+            }
+
+            if (uiState.settings.communityAlertsEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.community_alert_radius_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextSecondary,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(250, 500, 1000).forEach { radius ->
+                            val selected = uiState.settings.communityAlertRadiusM == radius
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (selected) ElectricCyan.copy(alpha = 0.2f) else CockpitSurfaceElevated,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) ElectricCyan else CockpitOutline,
+                                ),
+                                onClick = { onCommunityAlertRadiusSelected(radius) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("community_radius_${radius}_chip"),
+                            ) {
+                                Text(
+                                    text = if (radius >= 1000) "1 km" else "${radius}m",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) ElectricCyan else TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onPreviewVoiceAlert,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("setup_test_voice_button"),
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricCyan),
+            ) {
+                Text(stringResource(R.string.community_test_voice))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ml_toggle_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.ml_toggle_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                }
+                Switch(
+                    checked = uiState.settings.onDeviceMlEnabled,
+                    onCheckedChange = onOnDeviceMlChanged,
+                    modifier = Modifier.testTag("on_device_ml_switch"),
+                )
+            }
+
+            if (uiState.settings.onDeviceMlEnabled && uiState.settings.communityAlertsEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.ml_auto_report_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.ml_auto_report_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.settings.autoReportMlHazards,
+                        onCheckedChange = onAutoReportMlHazardsChanged,
+                        modifier = Modifier.testTag("ml_auto_report_switch"),
+                    )
+                }
+            }
         }
 
         LiveIslandSettingsCard(
@@ -504,7 +732,7 @@ fun SettingsAndCalibrationPanel(
         }
 
         HudCard(
-            title = "DIAGNOSTICS & LOCAL JSONL RECORDER",
+            title = "DIAGNOSTICS & LOG",
             icon = Icons.Default.Build,
             iconContentDescription = "Diagnostics and session recorder",
             accentColor = AmberTelemetry,

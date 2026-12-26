@@ -68,6 +68,8 @@ data class CockpitUiState(
     val liveIslandState: LiveIslandState = LiveIslandState(),
     val liveIslandCapabilities: LiveIslandCapabilities = LiveIslandCapabilities(),
     val cloudState: CloudRelationState = CloudRelationState(),
+    val onDeviceMlState: OnDeviceMlState = OnDeviceMlState(),
+    val communityHazardState: CommunityHazardUiState = CommunityHazardUiState(),
 )
 
 private data class InputDraftState(
@@ -115,6 +117,8 @@ class RoadEyeViewModel(application: Application) :
         controller.liveIslandState,
         controller.liveIslandCapabilities,
         controller.cloudRelationRepository.state,
+        controller.onDeviceMlManager.state,
+        controller.communityHazardRepository.state,
     ) { values ->
         val draft = values[0] as InputDraftState
         val settings = values[1] as TelemetrySettings
@@ -131,6 +135,8 @@ class RoadEyeViewModel(application: Application) :
         val liveIsland = values[12] as LiveIslandState
         val liveIslandCaps = values[13] as LiveIslandCapabilities
         val cloudState = values[14] as CloudRelationState
+        val mlState = values[15] as OnDeviceMlState
+        val hazardState = values[16] as CommunityHazardUiState
 
         CockpitUiState(
             hudMode = draft.hudMode,
@@ -153,6 +159,8 @@ class RoadEyeViewModel(application: Application) :
             liveIslandState = liveIsland,
             liveIslandCapabilities = liveIslandCaps,
             cloudState = cloudState,
+            onDeviceMlState = mlState,
+            communityHazardState = hazardState,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -161,6 +169,8 @@ class RoadEyeViewModel(application: Application) :
             hardware = hardwareState.value,
             liveIslandCapabilities = controller.liveIslandCapabilities.value,
             cloudState = controller.cloudRelationRepository.state.value,
+            onDeviceMlState = controller.onDeviceMlManager.state.value,
+            communityHazardState = controller.communityHazardRepository.state.value,
         ),
     )
 
@@ -248,6 +258,54 @@ class RoadEyeViewModel(application: Application) :
 
     fun setVoiceAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setVoiceAlertsEnabled(enabled) }
+    }
+
+    fun setVoicePotholesEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVoicePotholesEnabled(enabled) }
+    }
+
+    fun setVoiceBrakingEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVoiceBrakingEnabled(enabled) }
+    }
+
+    fun setVoiceHardwareEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVoiceHardwareEnabled(enabled) }
+    }
+
+    fun setVoiceCommunityEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setVoiceCommunityEnabled(enabled) }
+    }
+
+    fun setVoiceSpeechRate(rate: Float) {
+        viewModelScope.launch { prefsRepo.setVoiceSpeechRate(rate) }
+    }
+
+    fun setCommunityAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setCommunityAlertsEnabled(enabled) }
+    }
+
+    fun setCommunityAlertRadiusM(radiusM: Int) {
+        viewModelScope.launch { prefsRepo.setCommunityAlertRadiusM(radiusM) }
+    }
+
+    fun setAutoReportMlHazards(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAutoReportMlHazards(enabled) }
+    }
+
+    fun previewVoiceAlert() {
+        controller.previewVoiceAlert()
+    }
+
+    fun reportCommunityHazard(hazardType: String) {
+        controller.reportCommunityHazardNow(hazardType)
+    }
+
+    fun setOnDeviceMlEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setOnDeviceMlEnabled(enabled) }
+    }
+
+    fun resetMlBaseline() {
+        controller.resetMlBaseline()
     }
 
     fun acknowledgeLiveIslandAlert() {

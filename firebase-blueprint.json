@@ -153,6 +153,31 @@
         "audioRmsDbfs", "roadScore", "surfaceClass", "vibrationRms",
         "accelX", "accelY", "accelZ", "createdAt"
       ]
+    },
+    "CommunityHazard": {
+      "title": "CommunityHazard",
+      "description": "Anonymized spatially-bucketed road hazard shared across signed-in drivers for proximity voice notifications.",
+      "type": "object",
+      "properties": {
+        "hazardType": { "type": "string", "enum": ["POTHOLE_IMPACT", "COLLISION_RISK"] },
+        "severity": { "type": "string", "enum": ["CAUTION", "WARNING", "CRITICAL"] },
+        "cellId": { "type": "string", "description": "Coarse 0.01-degree spatial query cell id." },
+        "latBucket": { "type": "integer", "description": "Fine 0.0005-degree latitude bucket." },
+        "lngBucket": { "type": "integer", "description": "Fine 0.0005-degree longitude bucket." },
+        "lat": { "type": "number", "description": "Representative hazard latitude." },
+        "lng": { "type": "number", "description": "Representative hazard longitude." },
+        "reportCount": { "type": "integer", "description": "Unique driver confirmation count." },
+        "reporterUids": { "type": "array", "items": { "type": "string" }, "description": "Deduplicated opaque reporter UIDs (max 50)." },
+        "createdByUid": { "type": "string", "description": "UID that created the bucket." },
+        "lastReportedAtMs": { "type": "integer", "description": "Most recent report epoch ms." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": [
+        "hazardType", "severity", "cellId", "latBucket", "lngBucket",
+        "lat", "lng", "reportCount", "reporterUids", "createdByUid",
+        "lastReportedAtMs", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -175,6 +200,10 @@
     "/users/{userId}/telemetry_frames/{frameId}": {
       "schema": { "$ref": "#/entities/TelemetryFrame" },
       "description": "Table 5 (telemetry_frames): 1 Hz decimated frames linked via FK tripId -> trips and FK deviceId -> devices."
+    },
+    "/community_hazards/{hazardId}": {
+      "schema": { "$ref": "#/entities/CommunityHazard" },
+      "description": "Shared anonymized road hazard clusters for Google Maps-style proximity voice alerts."
     }
   }
 }

@@ -634,7 +634,7 @@ fun ImuTelemetryCard(
     ) / 9.80665f
 
     HudCard(
-        title = "IMU FUSION // 9-DOF & V2 MOTION",
+        title = "IMU 9-DOF MOTION",
         icon = Icons.Default.Sensors,
         iconContentDescription = stringResource(R.string.cd_imu_icon),
         accentColor = ElectricCyan,
@@ -776,7 +776,7 @@ fun Obd2TelemetryCard(
     modifier: Modifier = Modifier,
 ) {
     HudCard(
-        title = "OBD2 POWERTRAIN TELEMETRY",
+        title = "OBD2 TELEMETRY",
         icon = Icons.Default.Speed,
         iconContentDescription = stringResource(R.string.cd_obd_icon),
         accentColor = AmberTelemetry,
@@ -895,7 +895,7 @@ fun UdpDiagnosticsCard(
     var showInspector by remember { mutableStateOf(false) }
 
     HudCard(
-        title = "UDP LINK & PACKET INSPECTOR",
+        title = "UDP LINK",
         icon = Icons.Default.Explore,
         iconContentDescription = "UDP link telemetry",
         accentColor = ElectricCyan,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -53,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -84,10 +87,10 @@ fun FirestoreRelationTablePanel(
     onSyncNow: () -> Unit,
     onRefresh: () -> Unit,
     onDeleteTrip: (String) -> Unit,
-    onResetEvents: () -> Unit = {},
-    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
+    onResetEvents: () -> Unit = {},
+    onSetEventsAutoResetInterval: (EventAutoResetInterval) -> Unit = {},
 ) {
     var activeTab by remember { mutableStateOf(RelationTableTab.TRIPS) }
     var expandedTripId by remember { mutableStateOf<String?>(null) }
@@ -746,23 +749,30 @@ private fun TripRelationRowCard(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HorizontalDivider(color = CockpitOutline.copy(alpha = 0.5f))
-                    Text(
-                        text = "FK deviceId → ${joined.device?.nodeLabel ?: trip.deviceId}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ElectricCyan,
-                    )
-                    Text(
-                        text = "FK vehicleId → ${joined.vehicle?.obdDeviceName ?: (trip.vehicleId ?: "None (GNSS/IMU only)")}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AmberTelemetry,
-                    )
-                    Text(
-                        text = "Children → ${joined.safetyEvents.size} safety_events · ${joined.telemetryFrameCount} telemetry_frames",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                    )
+                    TripBreakdownPanel(joined = joined)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "FK deviceId → ${joined.device?.nodeLabel ?: trip.deviceId}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "FK vehicleId → ${joined.vehicle?.obdDeviceName ?: (trip.vehicleId ?: "None (GNSS/IMU only)")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberTelemetry,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Children → ${joined.safetyEvents.size} safety_events · ${joined.telemetryFrameCount} telemetry_frames",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -782,6 +792,147 @@ private fun TripRelationRowCard(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TripBreakdownPanel(joined: TripWithRelations) {
+    val trip = joined.trip
+    val roadScore = trip.averageRoadScore.coerceIn(0, 100)
+    val roadColor = when {
+        roadScore >= 80 -> SignalEmerald
+        roadScore >= 55 -> AmberTelemetry
+        else -> AlertCrimson
+    }
+    val surfaceColor = when (trip.worstSurfaceClass.uppercase(Locale.US)) {
+        "IMPACT_ANOMALY", "ROUGH", "HAZARD" -> AlertCrimson
+        "MODERATE" -> AmberTelemetry
+        else -> SignalEmerald
+    }
+    val potholeCount = joined.safetyEvents.count { it.eventType == "POTHOLE_IMPACT" }
+    val brakingCount = joined.safetyEvents.count { it.eventType == "COLLISION_RISK" }
+    val linkDropCount = joined.safetyEvents.count { it.eventType == "HARDWARE_DISCONNECTED" }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, CockpitOutline.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("firestore_trip_breakdown_${trip.tripId}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "ROAD ROUGHNESS · $roadScore/100",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = roadColor,
+                )
+                StatusPill(
+                    label = trip.worstSurfaceClass.ifBlank { "SMOOTH" }.replace('_', ' '),
+                    color = surfaceColor,
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { roadScore / 100f },
+                color = roadColor,
+                trackColor = CockpitOutline.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = String.format(Locale.US, "Peak %.2f m/s²", trip.peakVibrationRms),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                )
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "Max %.0f km/h · %.2f km · %.1fm Δalt",
+                        trip.maxSpeedKmh,
+                        trip.estimatedDistanceKm,
+                        trip.maxAltitudeChangeM,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            HorizontalDivider(color = CockpitOutline.copy(alpha = 0.4f))
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BreakdownCountChip(
+                    label = "Potholes",
+                    count = potholeCount,
+                    color = AmberTelemetry,
+                )
+                BreakdownCountChip(
+                    label = "Braking",
+                    count = brakingCount,
+                    color = AlertCrimson,
+                )
+                BreakdownCountChip(
+                    label = "Links",
+                    count = linkDropCount,
+                    color = ElectricCyan,
+                )
+                BreakdownCountChip(
+                    label = "Impacts",
+                    count = trip.impactCount,
+                    color = if (trip.impactCount > 0) AlertCrimson else SignalEmerald,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakdownCountChip(
+    label: String,
+    count: Int,
+    color: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = color.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
+    ) {
+        Text(
+            text = "$label: $count",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = JetBrainsMonoFontFamily,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 

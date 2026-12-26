@@ -1,0 +1,224 @@
+package com.example
+
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sqrt
+
+/**
+ * Active inference backend powering local on-device ML predictions.
+ * Never fabricates GPU acceleration: reflects the real runtime that executed the last inference.
+ */
+enum class MlRuntimeKind(val badgeLabel: String) {
+    INITIALIZING("INIT"),
+    DISABLED("OFF"),
+    LITERT_GPU("LITERT GPU"),
+    LITERT_CPU("LITERT CPU"),
+    KOTLIN_FALLBACK("LOCAL FP32"),
+}
+
+enum class SurfaceMlLabel(val displayName: String) {
+    SMOOTH("SMOOTH"),
+    MODERATE("MODERATE"),
+    ROUGH("ROUGH"),
+    HAZARD_SPIKE("HAZARD"),
+}
+
+enum class DrivingStyleClass(val displayName: String) {
+    CALIBRATING("LEARNING"),
+    ECO_SMOOTH("ECO SMOOTH"),
+    BALANCED("BALANCED"),
+    SPIRITED("SPIRITED"),
+    AGGRESSIVE("AGGRESSIVE"),
+}
+
+data class SurfaceClassProbability(
+    val label: SurfaceMlLabel,
+    val probability: Float,
+)
+
+/**
+ * 8-element normalized telemetry feature vector feeding `roadeye_surface_classifier.tflite`.
+ */
+data class MlFeatureVector(
+    val vibrationRms: Float,
+    val verticalPeak: Float,
+    val accelJerk: Float,
+    val gyroMag: Float,
+    val speed: Float,
+    val audioRms: Float,
+    val audioZcr: Float,
+    val crestFactor: Float,
+) {
+    fun toFloatArray(): FloatArray = floatArrayOf(
+        vibrationRms,
+        verticalPeak,
+        accelJerk,
+        gyroMag,
+        speed,
+        audioRms,
+        audioZcr,
+        crestFactor,
+    )
+
+    companion object {
+        const val FEATURE_COUNT = 8
+    }
+}
+
+/**
+ * Live snapshot of all locally executed machine learning outputs on the device.
+ */
+data class OnDeviceMlState(
+    val enabled: Boolean = true,
+    val runtime: MlRuntimeKind = MlRuntimeKind.INITIALIZING,
+    val modelName: String = "roadeye_surface_classifier.tflite",
+    val predictedSurface: SurfaceMlLabel = SurfaceMlLabel.SMOOTH,
+    val confidence: Float = 1f,
+    val probabilities: List<SurfaceClassProbability> = SurfaceMlLabel.entries.map {
+        SurfaceClassProbability(it, if (it == SurfaceMlLabel.SMOOTH) 1f else 0f)
+    },
+    val anomalyScore: Int = 0,
+    val anomalyZScore: Float = 0f,
+    val isAnomalyDetected: Boolean = false,
+    val drivingStyle: DrivingStyleClass = DrivingStyleClass.CALIBRATING,
+    val baselineProgress: Float = 0f,
+    val baselineSampleCount: Int = 0,
+    val inferenceLatencyMs: Float = 0f,
+    val totalInferences: Long = 0L,
+    val fallbackReason: String? = null,
+)
+
+/**
+ * Pure feature extractor converting a real [TelemetrySnapshot] and frame delta into the
+ * normalized 8-feature vector expected by `roadeye_surface_classifier.tflite`.
+ */
+object RoadEyeFeatureExtractor {
+    fun extract(
+        snapshot: TelemetrySnapshot,
+        accelJerkMps3: Float,
+        peakLinearAccelMps2: Float,
+    ): MlFeatureVector {
+        val linAz = abs(snapshot.sensors.linearAccel.z)
+        val vibRms = snapshot.roadIntelligence.vibrationRms.coerceAtLeast(0f)
+        val gyro = snapshot.sensors.gyro
+        val gyroMag = sqrt(gyro.x * gyro.x + gyro.y * gyro.y + gyro.z * gyro.z)
+        val speedMps = if (snapshot.obd2.connected) {
+            snapshot.obd2.speedKmh.coerceAtLeast(0) / 3.6f
+        } else {
+            snapshot.sensors.gps.speedMps.coerceAtLeast(0f)
+        }
+        val audioActive = snapshot.sensors.audio.active
+        val audioRmsNorm = if (audioActive) {
+            ((snapshot.sensors.audio.rmsDbfs + 90f) / 70f).coerceIn(0f, 1.5f)
+        } else {
+            0f
+        }
+        val audioZcrNorm = if (audioActive) {
+            (snapshot.sensors.audio.zcrHz / 3000f).coerceIn(0f, 1.5f)
+        } else {
+            0f
+        }
+        val crest = (maxOf(linAz, peakLinearAccelMps2) / vibRms.coerceAtLeast(0.15f))
+
+        return MlFeatureVector(
+            vibrationRms = (vibRms / 4.0f).coerceIn(0f, 3.0f),
+            verticalPeak = (maxOf(linAz, peakLinearAccelMps2) / 10.0f).coerceIn(0f, 3.0f),
+            accelJerk = (accelJerkMps3.coerceAtLeast(0f) / 25.0f).coerceIn(0f, 3.0f),
+            gyroMag = (gyroMag / 2.5f).coerceIn(0f, 3.0f),
+            speed = (speedMps / 35.0f).coerceIn(0f, 2.0f),
+            audioRms = audioRmsNorm,
+            audioZcr = audioZcrNorm,
+            crestFactor = (crest / 6.0f).coerceIn(0f, 2.0f),
+        )
+    }
+
+    fun toSurfaceProbabilities(raw: FloatArray): List<SurfaceClassProbability> {
+        val labels = SurfaceMlLabel.entries
+        return labels.mapIndexed { idx, label ->
+            val v = raw.getOrElse(idx) { 0f }
+            val safe = if (v.isFinite()) v.coerceIn(0f, 1f) else 0f
+            SurfaceClassProbability(label, safe)
+        }
+    }
+}
+
+/**
+ * Exact trained FP32 weights mirrored from `app/src/main/assets/roadeye_surface_classifier.tflite`
+ * (8 -> 16 ReLU -> 4 Softmax, 98.5% validation accuracy) for deterministic host JVM tests
+ * and environments where native `libLiteRt.so` is unavailable.
+ */
+object RoadEyeSurfaceModelWeights {
+    const val INPUT_DIM = 8
+    const val HIDDEN_DIM = 16
+    const val OUTPUT_DIM = 4
+
+    val W1: Array<FloatArray> = arrayOf(
+        floatArrayOf(-0.088985f, 0.041857f, -0.091159f, -0.006830f, -0.108013f, -0.045882f, 0.083923f, -0.001667f),
+        floatArrayOf(-0.049281f, 0.234968f, -0.022030f, -0.121991f, -0.229574f, -0.193681f, -0.399006f, -0.194625f),
+        floatArrayOf(-2.013618f, -1.659892f, -1.684885f, -1.519794f, 0.248250f, -0.157397f, -0.593367f, -0.681579f),
+        floatArrayOf(0.177033f, 0.115963f, -0.150976f, 0.324141f, -0.206601f, -0.436734f, -0.285839f, -0.083095f),
+        floatArrayOf(0.117958f, 0.029708f, 0.199632f, 0.099862f, -0.293465f, -0.337321f, -0.042179f, -0.198477f),
+        floatArrayOf(-2.556307f, 4.591638f, 0.635068f, -2.385067f, -1.552040f, -3.769862f, -3.764451f, 4.243733f),
+        floatArrayOf(-0.055798f, -0.032582f, -0.047097f, -0.056199f, -0.040345f, -0.026185f, -0.097008f, -0.064736f),
+        floatArrayOf(-0.707244f, 0.767406f, 0.475269f, -0.099599f, -0.700598f, -0.901041f, -1.032661f, 0.669975f),
+        floatArrayOf(-0.085076f, 0.083606f, -0.071257f, -0.009922f, -0.074010f, -0.021819f, 0.036440f, -0.112405f),
+        floatArrayOf(-2.099075f, -5.353155f, -2.833009f, -1.566056f, -0.073163f, -1.055070f, -0.362090f, -3.171127f),
+        floatArrayOf(0.329190f, -0.304395f, 0.208880f, 0.157257f, -0.360435f, -0.224388f, 0.063695f, -0.390774f),
+        floatArrayOf(-0.170996f, 0.013542f, 0.051380f, -0.281525f, -0.027694f, -0.152292f, -0.143319f, -0.087090f),
+        floatArrayOf(0.221605f, -0.165009f, -0.104367f, 0.087686f, -0.177570f, 0.105943f, -0.074416f, -0.330161f),
+        floatArrayOf(0.333638f, -0.075209f, 0.542915f, 0.157202f, -0.417875f, -0.275561f, -0.244750f, -0.614596f),
+        floatArrayOf(-0.260406f, -0.002574f, -0.123667f, -0.011892f, 0.109811f, -0.186094f, -0.191227f, 0.070083f),
+        floatArrayOf(-0.042969f, -0.108923f, -0.134836f, -0.136566f, 0.000714f, 0.092515f, -0.096243f, 0.039831f),
+    )
+
+    val B1: FloatArray = floatArrayOf(
+        -0.063353f, -2.508129f, 2.653530f, -1.636887f,
+        -1.418914f, -20.890233f, 0.000000f, -5.052533f,
+        0.000000f, 14.380581f, -1.431209f, -0.333529f,
+        -0.513386f, -3.018300f, -0.240645f, -0.058156f,
+    )
+
+    val W2: Array<FloatArray> = arrayOf(
+        floatArrayOf(-0.057922f, -0.645495f, 2.657330f, -0.239669f, -0.346829f, -0.221001f, 0.039781f, -0.204560f, -0.010208f, 3.424479f, -0.335015f, -0.012578f, -0.252104f, -0.338817f, -0.080229f, 0.114960f),
+        floatArrayOf(-0.047640f, -0.170966f, -2.720507f, -0.241639f, -0.263028f, -1.155949f, 0.103128f, -0.719835f, -0.062866f, 1.909961f, -0.236540f, -0.006663f, -0.177120f, -0.551460f, 0.181627f, 0.198533f),
+        floatArrayOf(0.067902f, 0.533345f, -0.060079f, -0.487813f, 0.051331f, -3.041146f, 0.072285f, 0.082165f, 0.097455f, -0.300409f, 0.172526f, -0.025839f, -0.064229f, -0.047824f, -0.248509f, 0.027920f),
+        floatArrayOf(-0.103451f, 0.278233f, 0.023458f, 0.997424f, 0.475243f, 4.518748f, -0.008742f, 0.882907f, -0.093050f, -4.929336f, 0.370232f, 0.167928f, 0.212521f, 0.836494f, -0.021198f, -0.029259f),
+    )
+
+    val B2: FloatArray = floatArrayOf(-21.400184f, -1.673109f, 9.666350f, 13.406944f)
+
+    fun inferFallback(features: FloatArray): FloatArray {
+        val hidden = FloatArray(HIDDEN_DIM)
+        for (i in 0 until HIDDEN_DIM) {
+            var sum = B1[i]
+            val row = W1[i]
+            for (j in 0 until INPUT_DIM) {
+                sum += row[j] * features[j]
+            }
+            hidden[i] = if (sum > 0f) sum else 0f
+        }
+        val logits = FloatArray(OUTPUT_DIM)
+        var maxLogit = Float.NEGATIVE_INFINITY
+        for (k in 0 until OUTPUT_DIM) {
+            var sum = B2[k]
+            val row = W2[k]
+            for (i in 0 until HIDDEN_DIM) {
+                sum += row[i] * hidden[i]
+            }
+            logits[k] = sum
+            if (sum > maxLogit) maxLogit = sum
+        }
+        val exps = FloatArray(OUTPUT_DIM)
+        var sumExp = 0f
+        for (k in 0 until OUTPUT_DIM) {
+            val e = exp((logits[k] - maxLogit).toDouble()).toFloat()
+            exps[k] = e
+            sumExp += e
+        }
+        val inv = if (sumExp > 0f) 1f / sumExp else 0f
+        for (k in 0 until OUTPUT_DIM) {
+            exps[k] *= inv
+        }
+        return exps
+    }
+}

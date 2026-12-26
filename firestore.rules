@@ -328,5 +328,76 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(frameId);
       }
     }
+
+    // --- Shared Anonymized Community Hazard Clusters (Cross-User Proximity Voice Alerts) ---
+    function isValidCommunityHazard(data) {
+      return data.hazardType in ['POTHOLE_IMPACT', 'COLLISION_RISK'] &&
+        data.severity in ['CAUTION', 'WARNING', 'CRITICAL'] &&
+        data.cellId is string && data.cellId.matches('^cell_-?[0-9]+_-?[0-9]+$') &&
+        data.latBucket is int &&
+        data.lngBucket is int &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.reportCount is int && data.reportCount >= 1 && data.reportCount <= 10000 &&
+        data.reporterUids is list && data.reporterUids.size() >= 1 && data.reporterUids.size() <= 50 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 160 &&
+        data.lastReportedAtMs is number && data.lastReportedAtMs >= 0 &&
+        data.createdAt is timestamp &&
+        isRecentTimestamp(data.updatedAt);
+    }
+
+    match /community_hazards/{hazardId} {
+      allow get: if isSignedIn() && isValidId(hazardId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+        isValidId(hazardId) &&
+        incoming().keys().hasAll([
+          'hazardType', 'severity', 'cellId', 'latBucket', 'lngBucket',
+          'lat', 'lng', 'reportCount', 'reporterUids', 'createdByUid',
+          'lastReportedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'hazardType', 'severity', 'cellId', 'latBucket', 'lngBucket',
+          'lat', 'lng', 'reportCount', 'reporterUids', 'createdByUid',
+          'lastReportedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().reporterUids == [request.auth.uid] &&
+        incoming().reportCount == 1 &&
+        isRecentTimestamp(incoming().createdAt) &&
+        isValidCommunityHazard(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(hazardId) &&
+        isValidCommunityHazard(incoming()) &&
+        incoming().hazardType == existing().hazardType &&
+        incoming().cellId == existing().cellId &&
+        incoming().latBucket == existing().latBucket &&
+        incoming().lngBucket == existing().lngBucket &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'severity', 'lat', 'lng', 'reportCount', 'reporterUids', 'lastReportedAtMs', 'updatedAt'
+        ]) &&
+        request.auth.uid in incoming().reporterUids &&
+        (
+          (
+            existing().reporterUids.size() < 50 &&
+            !(request.auth.uid in existing().reporterUids) &&
+            incoming().reportCount == existing().reportCount + 1 &&
+            incoming().reporterUids.size() == existing().reporterUids.size() + 1 &&
+            incoming().reporterUids.hasAll(existing().reporterUids)
+          ) ||
+          (
+            incoming().reportCount == existing().reportCount &&
+            incoming().reporterUids == existing().reporterUids
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(hazardId) &&
+        existing().createdByUid == request.auth.uid;
+    }
   }
 }

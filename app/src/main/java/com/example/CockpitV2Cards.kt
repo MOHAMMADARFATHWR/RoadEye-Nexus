@@ -70,7 +70,7 @@ fun RoadIntelligenceCard(
     }
 
     HudCard(
-        title = "ROAD CONDITION INTELLIGENCE",
+        title = "ROAD CONDITION",
         icon = Icons.Default.Route,
         iconContentDescription = stringResource(R.string.cd_road_intel_icon),
         accentColor = surfaceColor,
@@ -152,7 +152,7 @@ fun EnvironmentAndHealthCard(
     val avail = sensors.availability
 
     HudCard(
-        title = "ENVIRONMENT, ACOUSTIC & DEVICE HEALTH",
+        title = "ENV & HEALTH",
         icon = Icons.Default.LightMode,
         iconContentDescription = stringResource(R.string.cd_env_health_icon),
         accentColor = ElectricCyan,
