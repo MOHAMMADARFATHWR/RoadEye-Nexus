@@ -86,4 +86,14 @@
     <string name="splash_brand_tagline">ROAD · SENSORS · INTELLIGENCE</string>
     <string name="splash_skip_hint">Tap to skip</string>
     <string name="splash_skip_cd">Skip intro animation</string>
+    <string name="auto_card_title">ANDROID AUTO</string>
+    <string name="auto_card_icon_cd">Android Auto projection status</string>
+    <string name="auto_status_not_connected">Standby — connect phone to Android Auto head unit</string>
+    <string name="auto_status_projection">Connected to Android Auto</string>
+    <string name="auto_status_native">Connected to Android Automotive OS</string>
+    <string name="auto_status_unknown">Car connection state unavailable</string>
+    <string name="auto_category_note">IOT template service declared (min Car API 5) · Subject to Google Play review for distribution.</string>
+    <string name="auto_screen_dashboard_title">RoadEye Nexus</string>
+    <string name="auto_screen_hazards_title">Hazard Radar</string>
+    <string name="auto_screen_diagnostics_title">Vehicle Health</string>
 </resources>

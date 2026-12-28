@@ -8,4 +8,8 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
     <color name="splash_background">#0E1317</color>
+    <color name="car_primary">#FF00E5FF</color>
+    <color name="car_primary_dark">#FF00B8D4</color>
+    <color name="car_secondary">#FF00E676</color>
+    <color name="car_secondary_dark">#FF00B248</color>
 </resources>

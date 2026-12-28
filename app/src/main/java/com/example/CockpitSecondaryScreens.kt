@@ -681,6 +681,8 @@ fun SettingsAndCalibrationPanel(
             onOpenBatterySettings = onOpenBatterySettings,
         )
 
+        com.example.auto.AndroidAutoStatusCard()
+
         HudCard(
             title = "IMU ZERO-OFFSET CALIBRATION",
             icon = Icons.Default.CenterFocusStrong,
