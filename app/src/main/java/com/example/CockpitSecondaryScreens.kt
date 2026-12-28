@@ -888,6 +888,7 @@ fun TripsAndCloudPanel(
     onViewLastTripSummary: () -> Unit,
     onExportStatsJson: () -> Unit,
     onExportAllTripsJson: () -> Unit,
+    onExportAllTripsCsv: () -> Unit = {},
     onSyncCloudQueue: () -> Unit,
     onRefreshCloudRelations: () -> Unit,
     onDeleteCloudTrip: (String) -> Unit,
@@ -976,6 +977,16 @@ fun TripsAndCloudPanel(
                     ) {
                         Text("All", color = AmberTelemetry)
                     }
+                }
+                OutlinedButton(
+                    onClick = onExportAllTripsCsv,
+                    enabled = (latest != null || uiState.tripExportState.savedSessions.isNotEmpty()) && !uiState.isExportingTripJson,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("trips_export_csv_button"),
+                    border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.65f)),
+                ) {
+                    Text("CSV", color = ElectricCyan)
                 }
             }
         }

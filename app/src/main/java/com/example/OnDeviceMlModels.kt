@@ -84,9 +84,149 @@ data class OnDeviceMlState(
     val baselineProgress: Float = 0f,
     val baselineSampleCount: Int = 0,
     val inferenceLatencyMs: Float = 0f,
+    val p50LatencyMs: Float = 0f,
+    val p95LatencyMs: Float = 0f,
+    val confidenceMargin: Float = 1f,
+    val isUncertain: Boolean = false,
     val totalInferences: Long = 0L,
     val fallbackReason: String? = null,
 )
+
+data class LatencyPercentiles(
+    val p50Ms: Float = 0f,
+    val p95Ms: Float = 0f,
+    val avgMs: Float = 0f,
+    val sampleCount: Int = 0,
+)
+
+/**
+ * Fixed-capacity ring buffer computing real measured P50, P95, and mean inference latency (ms).
+ */
+class MlLatencyTracker(private val capacity: Int = 64) {
+    private val samples = FloatArray(capacity.coerceAtLeast(1))
+    private var size: Int = 0
+    private var writeIndex: Int = 0
+
+    @Synchronized
+    fun record(latencyMs: Float) {
+        if (!latencyMs.isFinite() || latencyMs < 0f) return
+        samples[writeIndex] = latencyMs
+        writeIndex = (writeIndex + 1) % samples.size
+        if (size < samples.size) size++
+    }
+
+    @Synchronized
+    fun snapshot(): LatencyPercentiles {
+        if (size == 0) return LatencyPercentiles()
+        val copy = samples.copyOfRange(0, size)
+        copy.sort()
+        val p50Idx = ((size - 1) * 0.50f).toInt().coerceIn(0, size - 1)
+        val p95Idx = ((size - 1) * 0.95f).toInt().coerceIn(0, size - 1)
+        var sum = 0f
+        for (v in copy) sum += v
+        return LatencyPercentiles(
+            p50Ms = copy[p50Idx],
+            p95Ms = copy[p95Idx],
+            avgMs = sum / size.toFloat(),
+            sampleCount = size,
+        )
+    }
+
+    @Synchronized
+    fun reset() {
+        size = 0
+        writeIndex = 0
+    }
+}
+
+data class PerClassMetric(
+    val label: SurfaceMlLabel,
+    val truePositives: Int,
+    val falsePositives: Int,
+    val falseNegatives: Int,
+    val precision: Float,
+    val recall: Float,
+    val f1: Float,
+)
+
+data class MlEvaluationReport(
+    val totalSamples: Int,
+    val overallAccuracy: Float,
+    val macroF1: Float,
+    val perClass: List<PerClassMetric>,
+    val confusionMatrix: List<List<Int>>,
+)
+
+object RoadEyeMlEvaluator {
+    const val UNCERTAIN_CONFIDENCE_THRESHOLD = 0.55f
+    const val UNCERTAIN_MARGIN_THRESHOLD = 0.15f
+
+    fun confidenceMargin(probabilities: List<SurfaceClassProbability>): Float {
+        if (probabilities.isEmpty()) return 0f
+        val sorted = probabilities.map { it.probability }.sortedDescending()
+        val top1 = sorted.getOrElse(0) { 0f }
+        val top2 = sorted.getOrElse(1) { 0f }
+        return (top1 - top2).coerceIn(0f, 1f)
+    }
+
+    fun isUncertainPrediction(
+        topConfidence: Float,
+        margin: Float,
+    ): Boolean = topConfidence < UNCERTAIN_CONFIDENCE_THRESHOLD || margin < UNCERTAIN_MARGIN_THRESHOLD
+
+    fun evaluate(
+        samples: List<Pair<SurfaceMlLabel, FloatArray>>,
+        inferFn: (FloatArray) -> FloatArray = RoadEyeSurfaceModelWeights::inferFallback,
+    ): MlEvaluationReport {
+        val labels = SurfaceMlLabel.entries
+        val n = labels.size
+        val matrix = Array(n) { IntArray(n) }
+        var correct = 0
+
+        for ((actual, features) in samples) {
+            val probs = inferFn(features)
+            val predIdx = probs.indices.maxByOrNull { probs[it] } ?: 0
+            val actualIdx = actual.ordinal
+            matrix[actualIdx][predIdx]++
+            if (predIdx == actualIdx) correct++
+        }
+
+        val perClass = labels.mapIndexed { c, label ->
+            val tp = matrix[c][c]
+            var fp = 0
+            var fn = 0
+            for (r in 0 until n) {
+                if (r != c) fp += matrix[r][c]
+            }
+            for (col in 0 until n) {
+                if (col != c) fn += matrix[c][col]
+            }
+            val precision = if (tp + fp > 0) tp.toFloat() / (tp + fp) else 0f
+            val recall = if (tp + fn > 0) tp.toFloat() / (tp + fn) else 0f
+            val f1 = if (precision + recall > 0f) (2f * precision * recall) / (precision + recall) else 0f
+            PerClassMetric(
+                label = label,
+                truePositives = tp,
+                falsePositives = fp,
+                falseNegatives = fn,
+                precision = precision,
+                recall = recall,
+                f1 = f1,
+            )
+        }
+
+        val total = samples.size
+        val acc = if (total > 0) correct.toFloat() / total else 0f
+        val macroF1 = if (perClass.isNotEmpty()) perClass.map { it.f1 }.average().toFloat() else 0f
+        return MlEvaluationReport(
+            totalSamples = total,
+            overallAccuracy = acc,
+            macroF1 = macroF1,
+            perClass = perClass,
+            confusionMatrix = matrix.map { it.toList() },
+        )
+    }
+}
 
 /**
  * Pure feature extractor converting a real [TelemetrySnapshot] and frame delta into the

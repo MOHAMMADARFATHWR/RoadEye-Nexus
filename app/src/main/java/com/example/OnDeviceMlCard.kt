@@ -117,16 +117,26 @@ fun OnDeviceMlCard(
         ) {
             MlStatTile(
                 label = "PREDICTED",
-                value = mlState.predictedSurface.displayName,
-                subtext = String.format(Locale.US, "%.0f%% conf", mlState.confidence * 100f),
-                accent = surfaceColor,
+                value = if (mlState.isUncertain) "UNCERTAIN" else mlState.predictedSurface.displayName,
+                subtext = String.format(
+                    Locale.US,
+                    "%.0f%% conf · Δ%.0f%%",
+                    mlState.confidence * 100f,
+                    mlState.confidenceMargin * 100f,
+                ),
+                accent = if (mlState.isUncertain) TextSecondary else surfaceColor,
                 modifier = Modifier.weight(1f),
             )
             MlStatTile(
                 label = "DRIVING STYLE",
                 value = mlState.drivingStyle.displayName,
                 subtext = if (mlState.inferenceLatencyMs > 0f) {
-                    String.format(Locale.US, "%.2f ms · #%d", mlState.inferenceLatencyMs, mlState.totalInferences)
+                    String.format(
+                        Locale.US,
+                        "P50 %.1f · P95 %.1f ms",
+                        mlState.p50LatencyMs,
+                        mlState.p95LatencyMs,
+                    )
                 } else {
                     "Warming up..."
                 },

@@ -30,6 +30,18 @@ data class PairedBluetoothDevice(
     val address: String,
 )
 
+data class Obd2DiagnosticReport(
+    val generatedAtMs: Long,
+    val protocol: String,
+    val healthStatus: String,
+    val supportedPidCount: Int,
+    val supportedPids: List<String>,
+    val dtcCount: Int,
+    val dtcsBySystem: Map<String, List<String>>,
+    val coolantWarning: Boolean,
+    val highRpmWarning: Boolean,
+)
+
 sealed interface PidParseResult {
     data class VehicleSpeed(val speedKmh: Int) : PidParseResult
     data class EngineRpm(val rpm: Int) : PidParseResult
@@ -154,6 +166,68 @@ object Obd2PidParser {
             codes.add("$prefix$secondDigit${hexPair.substring(1)}")
         }
         return codes.distinct()
+    }
+
+    /**
+     * Parses a Mode 01 supported-PIDs bitmask response (`41 00 xx xx xx xx`, `41 20`, or `41 40`)
+     * into uppercase hex PID commands such as `"010C"`, `"010D"`, `"0111"`.
+     */
+    fun parseSupportedPids(rawResponse: String, basePid: Int = 0x00): Set<String> {
+        if (isErrorResponse(rawResponse) != null) return emptySet()
+        val clean = normalizeResponse(rawResponse)
+        val header = String.format("41%02X", basePid and 0xFF)
+        val idx = clean.indexOf(header)
+        if (idx < 0 || clean.length < idx + 12) return emptySet()
+        val maskHex = clean.substring(idx + 4, idx + 12)
+        val bitmask = maskHex.toLongOrNull(16) ?: return emptySet()
+
+        val supported = linkedSetOf<String>()
+        for (bit in 0 until 32) {
+            val isSet = ((bitmask ushr (31 - bit)) and 1L) == 1L
+            if (isSet) {
+                val pid = (basePid + bit + 1) and 0xFF
+                supported.add(String.format("01%02X", pid))
+            }
+        }
+        return supported
+    }
+
+    fun categorizeDtc(code: String): String = when (code.firstOrNull()?.uppercaseChar()) {
+        'P' -> "Powertrain"
+        'C' -> "Chassis"
+        'B' -> "Body"
+        'U' -> "Network"
+        else -> "Unknown"
+    }
+
+    fun buildDiagnosticReport(
+        obd2State: Obd2State,
+        supportedPids: Set<String> = emptySet(),
+        generatedAtMs: Long = System.currentTimeMillis(),
+    ): Obd2DiagnosticReport {
+        val dtcBySystem = obd2State.dtcs
+            .map { it.uppercase() }
+            .distinct()
+            .groupBy(::categorizeDtc)
+        val coolantWarning = obd2State.coolantTempC >= 105
+        val highRpmWarning = obd2State.rpm >= 6000
+        val healthStatus = when {
+            dtcBySystem.isNotEmpty() || coolantWarning -> "ATTENTION_REQUIRED"
+            highRpmWarning -> "ELEVATED_LOAD"
+            obd2State.connected -> "HEALTHY"
+            else -> "OFFLINE"
+        }
+        return Obd2DiagnosticReport(
+            generatedAtMs = generatedAtMs,
+            protocol = obd2State.protocol,
+            healthStatus = healthStatus,
+            supportedPidCount = supportedPids.size,
+            supportedPids = supportedPids.toList().sorted(),
+            dtcCount = obd2State.dtcs.size,
+            dtcsBySystem = dtcBySystem,
+            coolantWarning = coolantWarning,
+            highRpmWarning = highRpmWarning,
+        )
     }
 
     private inline fun parseSingleByte(

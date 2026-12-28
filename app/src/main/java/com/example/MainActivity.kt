@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                             onViewLastTripSummary = viewModel::viewLastTripSummary,
                             onExportStatsJson = { viewModel.exportAndShareSessionJson(uiState.activeTripSummary) },
                             onExportAllTripsJson = viewModel::exportAllTripHistoryJson,
+                            onExportAllTripsCsv = viewModel::exportAllTripHistoryCsv,
                             liveIslandExpanded = liveIslandExpanded,
                             onToggleLiveIslandExpanded = { liveIslandExpanded = !liveIslandExpanded },
                             onLiveIslandEnabledChanged = viewModel::setLiveIslandEnabled,
@@ -276,13 +277,18 @@ class MainActivity : ComponentActivity() {
 
     private fun shareTripStatsJson(payload: TripJsonSharePayload) {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/json"
+            type = payload.mimeType
             putExtra(Intent.EXTRA_STREAM, payload.uri)
             putExtra(Intent.EXTRA_SUBJECT, payload.subject)
             putExtra(Intent.EXTRA_TEXT, payload.summaryText)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "Share Trip Statistics JSON"))
+        val chooserTitle = if (payload.mimeType == "text/csv") {
+            "Share Trip Statistics CSV"
+        } else {
+            "Share Trip Statistics JSON"
+        }
+        startActivity(Intent.createChooser(shareIntent, chooserTitle))
     }
 }
 
@@ -327,6 +333,7 @@ fun RoadEyeCockpitScreen(
     onViewLastTripSummary: () -> Unit = {},
     onExportStatsJson: () -> Unit = {},
     onExportAllTripsJson: () -> Unit = {},
+    onExportAllTripsCsv: () -> Unit = {},
     liveIslandExpanded: Boolean = false,
     onToggleLiveIslandExpanded: () -> Unit = {},
     onLiveIslandEnabledChanged: (Boolean) -> Unit = {},
@@ -686,6 +693,7 @@ fun RoadEyeCockpitScreen(
                                     onViewLastTripSummary = onViewLastTripSummary,
                                     onExportStatsJson = onExportStatsJson,
                                     onExportAllTripsJson = onExportAllTripsJson,
+                                    onExportAllTripsCsv = onExportAllTripsCsv,
                                     onSyncCloudQueue = onSyncCloudQueue,
                                     onRefreshCloudRelations = onRefreshCloudRelations,
                                     onDeleteCloudTrip = onDeleteCloudTrip,

@@ -29,6 +29,7 @@ class OnDeviceMlManager(context: Context) {
 
     private val classifier = LiteRtSurfaceClassifier(appContext)
     private val anomalyDetector = OnlineDrivingAnomalyDetector()
+    private val latencyTracker = MlLatencyTracker(capacity = 64)
     private val initialized = AtomicBoolean(false)
 
     @Volatile
@@ -129,9 +130,13 @@ class OnDeviceMlManager(context: Context) {
             val t0 = SystemClock.elapsedRealtimeNanos()
             val probsRaw = classifier.infer(features.toFloatArray())
             val latencyMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000f
+            latencyTracker.record(latencyMs)
+            val latencyStats = latencyTracker.snapshot()
             val probs = RoadEyeFeatureExtractor.toSurfaceProbabilities(probsRaw)
             val best = probs.maxByOrNull { it.probability }
                 ?: SurfaceClassProbability(SurfaceMlLabel.SMOOTH, 1f)
+            val margin = RoadEyeMlEvaluator.confidenceMargin(probs)
+            val uncertain = RoadEyeMlEvaluator.isUncertainPrediction(best.probability, margin)
             val anomaly = anomalyDetector.evaluate(features, snapshot)
             totalInferences++
 
@@ -149,11 +154,15 @@ class OnDeviceMlManager(context: Context) {
                 baselineProgress = anomaly.baselineProgress,
                 baselineSampleCount = anomaly.baselineSampleCount,
                 inferenceLatencyMs = latencyMs,
+                p50LatencyMs = latencyStats.p50Ms,
+                p95LatencyMs = latencyStats.p95Ms,
+                confidenceMargin = margin,
+                isUncertain = uncertain,
                 totalInferences = totalInferences,
                 fallbackReason = classifier.fallbackReason,
             )
 
-            if (shouldAutoReportHazard(
+            if (!uncertain && shouldAutoReportHazard(
                     predictedSurface = best.label,
                     confidence = best.probability,
                     isAnomalyDetected = anomaly.isAnomalyDetected,
@@ -176,6 +185,7 @@ class OnDeviceMlManager(context: Context) {
 
     fun resetBaseline() {
         anomalyDetector.reset()
+        latencyTracker.reset()
         lastHazardReportAtMs = 0L
         _state.value = _state.value.copy(
             anomalyScore = 0,

@@ -197,6 +197,102 @@ object TripStatisticsJsonSerializer {
     }
 }
 
+object TripStatisticsCsvSerializer {
+    private val HEADER = listOf(
+        "session_id",
+        "session_label",
+        "started_at_ms",
+        "ended_at_ms",
+        "duration_sec",
+        "sample_count",
+        "average_stream_hz",
+        "average_speed_kmh",
+        "max_speed_kmh",
+        "estimated_distance_km",
+        "peak_lateral_g",
+        "peak_longitudinal_g",
+        "altitude_source",
+        "min_altitude_m",
+        "max_altitude_m",
+        "max_altitude_change_m",
+        "total_elevation_gain_m",
+        "net_altitude_change_m",
+        "pressure_min_hpa",
+        "pressure_max_hpa",
+        "has_audio_samples",
+        "total_noise_exposure_db_sec",
+        "noise_exposure_index_pct",
+        "equivalent_noise_dbfs",
+        "peak_noise_dbfs",
+        "elevated_noise_duration_sec",
+        "average_road_score",
+        "worst_surface_class",
+        "peak_vibration_rms",
+        "impact_count",
+        "obd2_connected",
+        "average_rpm",
+        "peak_rpm",
+        "max_coolant_temp_c",
+    ).joinToString(",")
+
+    fun toCsv(sessions: List<TripStatisticsSummary>): String = buildString {
+        appendLine(HEADER)
+        for (s in sessions) {
+            val row = listOf(
+                escape(s.sessionId),
+                escape(s.sessionLabel),
+                s.startedAtMs.toString(),
+                s.endedAtMs.toString(),
+                fmt(s.durationSec, 2),
+                s.sampleCount.toString(),
+                fmt(s.averageStreamHz.toDouble(), 2),
+                fmt(s.averageSpeedKmh.toDouble(), 2),
+                fmt(s.maxSpeedKmh.toDouble(), 2),
+                fmt(s.estimatedDistanceKm, 4),
+                fmt(s.peakLateralG.toDouble(), 3),
+                fmt(s.peakLongitudinalG.toDouble(), 3),
+                escape(s.altitudeSource),
+                fmt(s.minAltitudeM.toDouble(), 2),
+                fmt(s.maxAltitudeM.toDouble(), 2),
+                fmt(s.maxAltitudeChangeM.toDouble(), 2),
+                fmt(s.totalElevationGainM.toDouble(), 2),
+                fmt(s.netAltitudeChangeM.toDouble(), 2),
+                fmt(s.pressureMinHpa.toDouble(), 2),
+                fmt(s.pressureMaxHpa.toDouble(), 2),
+                s.hasAudioSamples.toString(),
+                fmt(s.totalRoadNoiseExposureDbSec, 2),
+                fmt(s.noiseExposureIndexPct.toDouble(), 2),
+                fmt(s.equivalentNoiseDbfs.toDouble(), 2),
+                fmt(s.peakNoiseDbfs.toDouble(), 2),
+                fmt(s.elevatedNoiseDurationSec, 2),
+                s.averageRoadScore.toString(),
+                escape(s.worstSurfaceClass),
+                fmt(s.peakVibrationRms.toDouble(), 3),
+                s.impactCount.toString(),
+                s.obd2ConnectedDuringTrip.toString(),
+                s.averageRpm.toString(),
+                s.peakRpm.toString(),
+                s.maxCoolantTempC.toString(),
+            )
+            appendLine(row.joinToString(","))
+        }
+    }
+
+    private fun fmt(value: Double, decimals: Int): String {
+        val safe = if (value.isFinite()) value else 0.0
+        return String.format(Locale.US, "%.${decimals}f", safe)
+    }
+
+    internal fun escape(raw: String): String {
+        val needsQuotes = raw.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        return if (needsQuotes) {
+            "\"${raw.replace("\"", "\"\"")}\""
+        } else {
+            raw
+        }
+    }
+}
+
 class TripStatisticsExportRepository(context: Context) {
     private val appContext = context.applicationContext
     private val dataStore = appContext.tripExportsDataStore
@@ -248,7 +344,7 @@ class TripStatisticsExportRepository(context: Context) {
         )
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(exportedAtMs))
         val fileName = "roadeye_trip_stats_$stamp.json"
-        return writeExportFile(fileName = fileName, jsonContent = jsonContent, exportedAtMs = exportedAtMs)
+        return writeExportFile(fileName = fileName, content = jsonContent, exportedAtMs = exportedAtMs)
     }
 
     suspend fun exportAllSavedSessionsToJsonFile(): TripJsonExportResult? {
@@ -265,7 +361,32 @@ class TripStatisticsExportRepository(context: Context) {
         ).toString(2)
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(exportedAtMs))
         val fileName = "roadeye_trip_history_$stamp.json"
-        return writeExportFile(fileName = fileName, jsonContent = jsonContent, exportedAtMs = exportedAtMs)
+        return writeExportFile(fileName = fileName, content = jsonContent, exportedAtMs = exportedAtMs)
+    }
+
+    suspend fun exportSummaryToCsvFile(
+        summary: TripStatisticsSummary? = null,
+    ): TripJsonExportResult? {
+        val targetSummary = summary ?: exportStateFlow.first().latestSummary ?: return null
+        val exportedAtMs = System.currentTimeMillis()
+        val csvContent = TripStatisticsCsvSerializer.toCsv(listOf(targetSummary))
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(exportedAtMs))
+        val fileName = "roadeye_trip_stats_$stamp.csv"
+        return writeExportFile(fileName = fileName, content = csvContent, exportedAtMs = exportedAtMs)
+    }
+
+    suspend fun exportAllSavedSessionsToCsvFile(): TripJsonExportResult? {
+        val state = exportStateFlow.first()
+        val sessions = state.savedSessions.ifEmpty {
+            listOfNotNull(state.latestSummary)
+        }
+        if (sessions.isEmpty()) return null
+
+        val exportedAtMs = System.currentTimeMillis()
+        val csvContent = TripStatisticsCsvSerializer.toCsv(sessions)
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(exportedAtMs))
+        val fileName = "roadeye_trip_history_$stamp.csv"
+        return writeExportFile(fileName = fileName, content = csvContent, exportedAtMs = exportedAtMs)
     }
 
     fun getLatestExportedShareUri(): Uri? {
@@ -283,12 +404,12 @@ class TripStatisticsExportRepository(context: Context) {
 
     private suspend fun writeExportFile(
         fileName: String,
-        jsonContent: String,
+        content: String,
         exportedAtMs: Long,
     ): TripJsonExportResult = withContext(Dispatchers.IO) {
         exportsDir.mkdirs()
         val targetFile = File(exportsDir, fileName)
-        targetFile.writeText(jsonContent, Charsets.UTF_8)
+        targetFile.writeText(content, Charsets.UTF_8)
         val bytes = targetFile.length()
 
         dataStore.edit { prefs ->
@@ -307,7 +428,7 @@ class TripStatisticsExportRepository(context: Context) {
             shareUri = uri,
             fileName = fileName,
             byteSize = bytes,
-            jsonContent = jsonContent,
+            jsonContent = content,
         )
     }
 

@@ -21,7 +21,8 @@ class TelemetrySessionController private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val preferencesRepository = TelemetryPreferencesRepository(appContext)
+    val appContainer = RoadEyeAppContainer(appContext)
+    val preferencesRepository = appContainer.preferencesRepository
     val stateHolder = TelemetryStateHolder()
     val audioManager = AudioTelemetryManager(appContext, stateHolder)
     val sensorManager = SensorTelemetryManager(
@@ -80,6 +81,9 @@ class TelemetrySessionController private constructor(context: Context) {
     @Volatile
     private var recordingStatsJob: Job? = null
 
+    @Volatile
+    private var activeCheckpointJob: Job? = null
+
     private val relationLock = Any()
     private val activeSafetyEvents = linkedMapOf<String, SafetyEventRecord>()
     private val activeTelemetryFrames = mutableListOf<TelemetryFrameRecord>()
@@ -115,6 +119,8 @@ class TelemetrySessionController private constructor(context: Context) {
         }
         controllerScope.launch {
             cloudRelationRepository.loadPersistedState()
+            runCatching { appContainer.offlineSyncRepository.recoverStaleSyncing() }
+            runCatching { recoverInterruptedTripIfAny() }
         }
         controllerScope.launch {
             preferencesRepository.settingsFlow.collect { settings ->
@@ -337,6 +343,7 @@ class TelemetrySessionController private constructor(context: Context) {
             sessionLabel = "UDP ${rateHz}Hz → $targetIp:$targetPort",
             startTimeMs = startMs,
         )
+        startCheckpointLoop()
         sensorManager.setHighRateMode(rateHz >= 50)
         startSensors()
         udpStreamer.start(
@@ -370,11 +377,12 @@ class TelemetrySessionController private constructor(context: Context) {
             TelemetryForegroundService.stop(appContext)
         }
         if (tripStatisticsService.isSessionActive.value) {
+            stopCheckpointLoop()
             val summary = tripStatisticsService.endSession()
             val bundle = finalizeRelationalBundle(summary)
             controllerScope.launch {
                 tripExportRepository.saveCompletedSession(summary)
-                cloudRelationRepository.enqueueAndSyncTrip(bundle)
+                persistAndSyncTripBundle(bundle)
             }
         }
         userDismissedSessionNotification = false
@@ -418,11 +426,12 @@ class TelemetrySessionController private constructor(context: Context) {
             recordingStatsJob?.cancel()
             recordingStatsJob = null
             if (!udpStreamer.status.value.isStreaming && tripStatisticsService.isSessionActive.value) {
+                stopCheckpointLoop()
                 val summary = tripStatisticsService.endSession()
                 val bundle = finalizeRelationalBundle(summary)
                 controllerScope.launch {
                     tripExportRepository.saveCompletedSession(summary)
-                    cloudRelationRepository.enqueueAndSyncTrip(bundle)
+                    persistAndSyncTripBundle(bundle)
                 }
             }
         } else {
@@ -436,6 +445,7 @@ class TelemetrySessionController private constructor(context: Context) {
                     sessionLabel = "Local JSONL Recording",
                     startTimeMs = startMs,
                 )
+                startCheckpointLoop()
                 recordingStatsJob?.cancel()
                 recordingStatsJob = controllerScope.launch {
                     while (isActive && sessionRecorder.status.value.isRecording && !udpStreamer.status.value.isStreaming) {
@@ -469,10 +479,14 @@ class TelemetrySessionController private constructor(context: Context) {
 
     fun syncCloudQueue() {
         controllerScope.launch {
+            runCatching { appContainer.offlineSyncRepository.recoverStaleSyncing() }
             val deviceId = runCatching { preferencesRepository.settingsFlow.first().deviceId }
                 .getOrDefault(stateHolder.stateFlow.value.deviceId)
                 .ifBlank { TelemetrySnapshot.DEFAULT_DEVICE_ID }
-            cloudRelationRepository.flushPendingQueue(deviceId)
+            val result = cloudRelationRepository.flushPendingQueue(deviceId)
+            if (result.isSuccess) {
+                reconcileSyncedTripsToRoom()
+            }
         }
     }
 
@@ -588,6 +602,124 @@ class TelemetrySessionController private constructor(context: Context) {
         return tripExportRepository.exportAllSavedSessionsToJsonFile()
     }
 
+    suspend fun exportTripStatsToCsv(
+        summary: TripStatisticsSummary? = null,
+    ): TripJsonExportResult? {
+        val target = summary ?: tripStatisticsService.lastCompletedSummary.value
+        if (target != null) {
+            tripExportRepository.saveCompletedSession(target)
+        }
+        return tripExportRepository.exportSummaryToCsvFile(target)
+    }
+
+    suspend fun exportAllSavedTripsToCsv(): TripJsonExportResult? {
+        return tripExportRepository.exportAllSavedSessionsToCsvFile()
+    }
+
+    private fun startCheckpointLoop() {
+        activeCheckpointJob?.cancel()
+        activeCheckpointJob = controllerScope.launch(Dispatchers.IO) {
+            while (isActive && tripStatisticsService.isSessionActive.value) {
+                saveActiveTripCheckpoint()
+                delay(CHECKPOINT_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun stopCheckpointLoop() {
+        activeCheckpointJob?.cancel()
+        activeCheckpointJob = null
+    }
+
+    private suspend fun saveActiveTripCheckpoint() {
+        val summary = tripStatisticsService.snapshotCurrentSummary() ?: return
+        val (tripId, deviceId, events, frames) = synchronized(relationLock) {
+            val safeDev = activeRelationalDeviceId.ifBlank { TelemetrySnapshot.DEFAULT_DEVICE_ID }
+            val id = "trip_${safeDev}_${activeRelationalStartMs}"
+            CheckpointTuple(
+                tripId = id,
+                deviceId = safeDev,
+                events = activeSafetyEvents.values.toList(),
+                frames = activeTelemetryFrames.toList(),
+            )
+        }
+        runCatching {
+            appContainer.tripRecoveryRepository.saveCheckpoint(
+                tripId = tripId,
+                deviceId = deviceId,
+                summary = summary,
+                safetyEvents = events,
+                telemetryFrames = frames,
+            )
+        }
+    }
+
+    private suspend fun persistAndSyncTripBundle(bundle: TripRelationBundle) {
+        val uid = cloudRelationRepository.state.value.userId.orEmpty()
+        val payloadJson = RelationJson.bundleToJson(bundle).toString()
+        val enqueued = runCatching {
+            appContainer.offlineSyncRepository.enqueueTrip(
+                tripId = bundle.trip.tripId,
+                userId = uid,
+                deviceId = bundle.device.deviceId,
+                payloadJson = payloadJson,
+            )
+        }.getOrDefault(true)
+        runCatching { appContainer.tripRecoveryRepository.clearCheckpoint(bundle.trip.tripId) }
+        if (enqueued) {
+            cloudRelationRepository.enqueueAndSyncTrip(bundle)
+            reconcileSyncedTripsToRoom()
+        }
+    }
+
+    private suspend fun recoverInterruptedTripIfAny() {
+        val recovered = appContainer.tripRecoveryRepository.loadInterruptedTrip() ?: return
+        val alreadySynced = runCatching {
+            appContainer.offlineSyncRepository.isAlreadySynced(recovered.tripId)
+        }.getOrDefault(false)
+        if (!alreadySynced) {
+            val bundle = RelationMapper.buildTripBundle(
+                summary = recovered.summary,
+                obd2State = Obd2State(),
+                lastKnownObdName = "",
+                lastKnownObdAddress = "",
+                safetyEvents = recovered.safetyEvents,
+                telemetryFrames = recovered.telemetryFrames,
+                nodeLabel = recovered.summary.sessionId,
+            )
+            val fixedTrip = bundle.trip.copy(tripId = recovered.tripId)
+            val fixedBundle = bundle.copy(trip = fixedTrip)
+            tripExportRepository.saveCompletedSession(recovered.summary)
+            tripStatisticsService.restoreLastCompletedSummary(recovered.summary)
+            val uid = cloudRelationRepository.state.value.userId.orEmpty()
+            appContainer.offlineSyncRepository.enqueueTrip(
+                tripId = fixedTrip.tripId,
+                userId = uid,
+                deviceId = fixedBundle.device.deviceId,
+                payloadJson = RelationJson.bundleToJson(fixedBundle).toString(),
+            )
+            cloudRelationRepository.enqueueAndSyncTrip(fixedBundle)
+            reconcileSyncedTripsToRoom()
+        }
+        appContainer.tripRecoveryRepository.clearCheckpoint(recovered.tripId)
+    }
+
+    private suspend fun reconcileSyncedTripsToRoom() {
+        val syncedTripIds = cloudRelationRepository.state.value.trips
+            .filter { it.syncStatus == CloudSyncStatus.SYNCED }
+            .map { it.trip.tripId }
+        for (id in syncedTripIds) {
+            runCatching { appContainer.offlineSyncRepository.markSynced(id) }
+        }
+    }
+
+    private data class CheckpointTuple(
+        val tripId: String,
+        val deviceId: String,
+        val events: List<SafetyEventRecord>,
+        val frames: List<TelemetryFrameRecord>,
+    )
+
     fun getLatestRecordingShareUri(): Uri? = sessionRecorder.getLatestShareUri()
 
     fun calibrateImuZero() {
@@ -622,6 +754,7 @@ class TelemetrySessionController private constructor(context: Context) {
 
     companion object {
         private const val RELATIONAL_FRAME_INTERVAL_MS = 1_000L
+        private const val CHECKPOINT_INTERVAL_MS = 5_000L
         private const val MAX_SESSION_FRAMES = 300
         private const val MAX_SESSION_EVENTS = 200
 

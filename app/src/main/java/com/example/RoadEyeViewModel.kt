@@ -28,6 +28,7 @@ data class TripJsonSharePayload(
     val fileName: String,
     val subject: String,
     val summaryText: String,
+    val mimeType: String = "application/json",
 )
 
 enum class HudMode(val label: String) {
@@ -504,6 +505,29 @@ class RoadEyeViewModel(application: Application) :
                             fileName = result.fileName,
                             subject = "RoadEye Nexus Trip Statistics History (${result.fileName})",
                             summaryText = "Exported ${uiState.value.tripExportState.savedSessions.size} RoadEye Nexus telemetry session summaries.",
+                        ),
+                    )
+                }
+            } finally {
+                _isExportingTripJson.value = false
+            }
+        }
+    }
+
+    fun exportAllTripHistoryCsv() {
+        if (_isExportingTripJson.value) return
+        viewModelScope.launch {
+            _isExportingTripJson.value = true
+            try {
+                val result = controller.exportAllSavedTripsToCsv()
+                if (result != null) {
+                    _shareJsonEvents.tryEmit(
+                        TripJsonSharePayload(
+                            uri = result.shareUri,
+                            fileName = result.fileName,
+                            subject = "RoadEye Nexus Trip Statistics CSV (${result.fileName})",
+                            summaryText = "Exported RoadEye Nexus telemetry session summaries as CSV.",
+                            mimeType = "text/csv",
                         ),
                     )
                 }

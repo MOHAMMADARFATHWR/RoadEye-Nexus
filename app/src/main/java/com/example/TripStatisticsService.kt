@@ -348,7 +348,21 @@ class TripStatisticsService {
     }
 
     @Synchronized
+    fun snapshotCurrentSummary(nowMs: Long = System.currentTimeMillis()): TripStatisticsSummary? {
+        if (!_isSessionActive.value) return null
+        return buildSummary(nowMs)
+    }
+
+    @Synchronized
     fun endSession(endTimeMs: Long = System.currentTimeMillis()): TripStatisticsSummary {
+        val summary = buildSummary(endTimeMs)
+        _isSessionActive.value = false
+        _lastCompletedSummary.value = summary
+        _latestSummary.value = summary
+        return summary
+    }
+
+    private fun buildSummary(endTimeMs: Long): TripStatisticsSummary {
         val effectiveEndMs = maxOf(endTimeMs, maxOf(startedAtMs, lastSampleTimeMs))
         val durationSec = ((effectiveEndMs - startedAtMs) / 1000.0).coerceAtLeast(0.0)
 
@@ -479,9 +493,6 @@ class TripStatisticsService {
             averageStreamHz = avgStreamHz,
         )
 
-        _isSessionActive.value = false
-        _lastCompletedSummary.value = summary
-        _latestSummary.value = summary
         return summary
     }
 

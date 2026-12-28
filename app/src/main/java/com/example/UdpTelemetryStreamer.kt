@@ -30,6 +30,10 @@ data class PacketInspectionEntry(
 data class StreamerStatus(
     val isStreaming: Boolean = false,
     val packetsSent: Long = 0L,
+    val packetsDropped: Long = 0L,
+    val consecutiveErrors: Int = 0,
+    val lossRatePct: Float = 0f,
+    val avgInterPacketJitterMs: Float = 0f,
     val sequenceNumber: Long = 0L,
     val lastPacketBytes: Int = 0,
     val measuredHz: Float = 0f,
@@ -136,6 +140,10 @@ class UdpTelemetryStreamer(
                 activeSocket = socket
 
                 var sentCount = 0L
+                var droppedCount = 0L
+                var consecutiveErrors = 0
+                var avgJitterMs = 0f
+                var lastSendNs = 0L
                 var hzWindowStartNs = System.nanoTime()
                 var hzWindowCount = 0
                 var currentHz = 0f
@@ -177,9 +185,24 @@ class UdpTelemetryStreamer(
                         socket.send(packet)
                         sentCount++
                         hzWindowCount++
+                        consecutiveErrors = 0
                     } catch (e: Exception) {
+                        droppedCount++
+                        consecutiveErrors++
                         sendError = e.message ?: "UDP send failed"
                     }
+
+                    val nowSendNs = System.nanoTime()
+                    if (lastSendNs > 0L) {
+                        val deltaMs = (nowSendNs - lastSendNs) / 1_000_000f
+                        val expectedMs = 1000f / effectiveHz.toFloat()
+                        val jitter = kotlin.math.abs(deltaMs - expectedMs)
+                        avgJitterMs = if (avgJitterMs == 0f) jitter else (avgJitterMs * 0.85f) + (jitter * 0.15f)
+                    }
+                    lastSendNs = nowSendNs
+
+                    val totalAttempts = sentCount + droppedCount
+                    val lossPct = if (totalAttempts > 0L) (droppedCount * 100f) / totalAttempts.toFloat() else 0f
 
                     if (ringBuffer.size >= MAX_INSPECTOR_PACKETS) {
                         ringBuffer.removeFirst()
@@ -205,6 +228,10 @@ class UdpTelemetryStreamer(
                     _status.value = StreamerStatus(
                         isStreaming = true,
                         packetsSent = sentCount,
+                        packetsDropped = droppedCount,
+                        consecutiveErrors = consecutiveErrors,
+                        lossRatePct = lossPct,
+                        avgInterPacketJitterMs = avgJitterMs,
                         sequenceNumber = seq,
                         lastPacketBytes = payloadBytes.size,
                         measuredHz = currentHz,

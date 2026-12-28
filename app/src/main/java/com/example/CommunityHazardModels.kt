@@ -57,6 +57,12 @@ enum class AlertProximityStage {
     IMMEDIATE,
 }
 
+enum class HazardVerificationTier(val label: String) {
+    UNVERIFIED("REPORTED"),
+    CORROBORATED("CORROBORATED"),
+    VERIFIED("VERIFIED"),
+}
+
 data class NearbyHazardAlert(
     val hazard: CommunityHazardRecord,
     val distanceMeters: Int,
@@ -64,6 +70,9 @@ data class NearbyHazardAlert(
     val isAhead: Boolean,
     val spokenPrompt: String,
     val stage: AlertProximityStage,
+    val freshnessScore: Float = 1f,
+    val confidenceScore: Int = 50,
+    val verificationTier: HazardVerificationTier = HazardVerificationTier.UNVERIFIED,
 )
 
 data class CommunityHazardUiState(
@@ -222,6 +231,74 @@ object CommunityHazardSpatial {
             AlertProximityStage.APPROACHING
         }
 
+    const val HALF_LIFE_MS = 48L * 60L * 60L * 1000L // 48 hours
+    const val DUPLICATE_CLUSTER_RADIUS_M = 75.0
+
+    fun freshnessScore(lastReportedAtMs: Long, nowMs: Long = System.currentTimeMillis()): Float {
+        if (lastReportedAtMs <= 0L) return 0.5f
+        val ageMs = (nowMs - lastReportedAtMs).coerceAtLeast(0L)
+        if (ageMs >= MAX_HAZARD_AGE_MS) return 0f
+        return Math.pow(0.5, ageMs.toDouble() / HALF_LIFE_MS.toDouble()).toFloat().coerceIn(0f, 1f)
+    }
+
+    fun confidenceScore(
+        hazard: CommunityHazardRecord,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val freshness = freshnessScore(hazard.lastReportedAtMs, nowMs)
+        val reportFactor = (hazard.reportCount.coerceAtLeast(1).coerceAtMost(5) / 5f)
+        val severityBonus = when (hazard.severity.uppercase(Locale.US)) {
+            "CRITICAL" -> 15f
+            "WARNING" -> 8f
+            else -> 0f
+        }
+        return ((freshness * 45f) + (reportFactor * 40f) + severityBonus)
+            .roundToInt()
+            .coerceIn(0, 100)
+    }
+
+    fun verificationTier(confidenceScore: Int, reportCount: Int): HazardVerificationTier = when {
+        reportCount >= 3 && confidenceScore >= 65 -> HazardVerificationTier.VERIFIED
+        reportCount >= 2 || confidenceScore >= 50 -> HazardVerificationTier.CORROBORATED
+        else -> HazardVerificationTier.UNVERIFIED
+    }
+
+    /**
+     * Merges nearby same-type duplicate hazard reports within [clusterRadiusM] meters,
+     * preserving the newest report timestamp and unioned unique driver count.
+     */
+    fun clusterDuplicateHazards(
+        hazards: List<CommunityHazardRecord>,
+        clusterRadiusM: Double = DUPLICATE_CLUSTER_RADIUS_M,
+    ): List<CommunityHazardRecord> {
+        if (hazards.size <= 1) return hazards
+        val sorted = hazards.sortedWith(
+            compareByDescending<CommunityHazardRecord> { it.reportCount }
+                .thenByDescending { it.lastReportedAtMs },
+        )
+        val clusters = mutableListOf<CommunityHazardRecord>()
+        for (candidate in sorted) {
+            if (!isValidCoordinate(candidate.lat, candidate.lng)) continue
+            val matchIdx = clusters.indexOfFirst { existing ->
+                existing.hazardType == candidate.hazardType &&
+                    distanceMeters(existing.lat, existing.lng, candidate.lat, candidate.lng) <= clusterRadiusM
+            }
+            if (matchIdx < 0) {
+                clusters.add(candidate)
+            } else {
+                val primary = clusters[matchIdx]
+                val unionUids = (primary.reporterUids + candidate.reporterUids).distinct()
+                val mergedCount = maxOf(primary.reportCount, candidate.reportCount, unionUids.size)
+                clusters[matchIdx] = primary.copy(
+                    reportCount = mergedCount,
+                    reporterUids = unionUids,
+                    lastReportedAtMs = maxOf(primary.lastReportedAtMs, candidate.lastReportedAtMs),
+                )
+            }
+        }
+        return clusters
+    }
+
     fun evaluateNearbyHazards(
         hazards: List<CommunityHazardRecord>,
         userLat: Double,
@@ -234,7 +311,7 @@ object CommunityHazardSpatial {
         if (!isValidCoordinate(userLat, userLng)) return emptyList()
         val useHeadingFilter = speedMps >= MIN_HEADING_SPEED_MPS && bearingDeg.isFinite()
 
-        return hazards
+        return clusterDuplicateHazards(hazards)
             .asSequence()
             .filter { isValidCoordinate(it.lat, it.lng) }
             .filter { it.lastReportedAtMs <= 0L || (nowMs - it.lastReportedAtMs) <= MAX_HAZARD_AGE_MS }
@@ -242,6 +319,9 @@ object CommunityHazardSpatial {
                 val dist = distanceMeters(userLat, userLng, hazard.lat, hazard.lng).roundToInt()
                 val brg = bearingDegrees(userLat, userLng, hazard.lat, hazard.lng)
                 val ahead = !useHeadingFilter || dist <= 45 || isWithinHeadingCone(brg, bearingDeg)
+                val fresh = freshnessScore(hazard.lastReportedAtMs, nowMs)
+                val conf = confidenceScore(hazard, nowMs)
+                val tier = verificationTier(conf, hazard.reportCount)
                 NearbyHazardAlert(
                     hazard = hazard,
                     distanceMeters = dist,
@@ -249,13 +329,16 @@ object CommunityHazardSpatial {
                     isAhead = ahead,
                     spokenPrompt = buildVoicePrompt(hazard.hazardType, dist, hazard.reportCount),
                     stage = stageForDistance(dist),
+                    freshnessScore = fresh,
+                    confidenceScore = conf,
+                    verificationTier = tier,
                 )
             }
             .filter { it.distanceMeters <= alertRadiusM }
             .sortedWith(
                 compareByDescending<NearbyHazardAlert> { it.isAhead }
                     .thenBy { it.distanceMeters }
-                    .thenByDescending { it.hazard.reportCount },
+                    .thenByDescending { it.confidenceScore },
             )
             .toList()
     }
