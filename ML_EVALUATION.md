@@ -16,7 +16,7 @@ This document records the architecture, preprocessing, uncertainty gating, laten
   - `2`: `ROUGH`
   - `3`: `HAZARD_SPIKE`
 - **Runtime Selection (`MlRuntimeKind`)**:
-  - Physical Android devices run **LiteRT 2.3.0** (`LITERT_GPU` when delegate is available, falling back to `LITERT_CPU`).
+  - Physical Android devices run **LiteRT 2.3.0** on `LITERT_CPU` (XNNPACK) by default for this compact 212-parameter MLP to avoid OpenGL ES delegate initialization with no EGL context on background worker threads (`LITERT_GPU` is only probed when explicitly opted in with a bound EGL context).
   - Host JVM tests / environments without native `libLiteRt.so` run `KOTLIN_FALLBACK` (`LOCAL FP32`) using mirrored weights.
 - **Companion Online Anomaly Detector (`OnlineDrivingAnomalyDetector`)**:
   - Uses Welford's online algorithm to learn per-driver/vehicle mean & variance live during a trip without uploading raw data.

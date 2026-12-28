@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.opengl.EGL14
 import com.google.ai.edge.litert.Accelerator
 import com.google.ai.edge.litert.CompiledModel
 import com.google.ai.edge.litert.Environment
@@ -15,7 +16,8 @@ import java.io.File
  * - Create, run, and close on the same dedicated single-thread background executor.
  * - Reuse `TensorBuffer` instances across calls and close them before `model.close()`.
  * - Stage the model asset atomically to `noBackupFilesDir` for memory-mapped loading.
- * - Attempt `Accelerator.GPU` first and fall back automatically to `Accelerator.CPU`.
+ * - Use `Accelerator.CPU` (XNNPACK) by default for this compact 8→16→4 MLP so background
+ *   threads never invoke OpenGL ES / GPU delegate probing without a current EGL context.
  * - If native `libLiteRt.so` is unavailable (e.g. host JVM Robolectric tests), transparently
  *   report `MlRuntimeKind.KOTLIN_FALLBACK` using the mirrored trained weights.
  */
@@ -23,6 +25,7 @@ class LiteRtSurfaceClassifier(
     context: Context,
     private val assetName: String = DEFAULT_MODEL_ASSET,
     private val modelVersion: String = MODEL_VERSION,
+    private val preferGpu: Boolean = false,
 ) : AutoCloseable {
 
     private val appContext = context.applicationContext
@@ -48,16 +51,17 @@ class LiteRtSurfaceClassifier(
             return activeRuntime
         }
 
-        // 1. Try GPU hardware acceleration first
-        if (tryLoad(env, stagedModel, Accelerator.GPU)) {
-            activeRuntime = MlRuntimeKind.LITERT_GPU
+        // 1. Default to LiteRT CPU (XNNPACK): faster for a 212-parameter MLP and avoids
+        //    spawning OpenGL ES / GPU delegate threads with no current EGL context.
+        if (tryLoad(env, stagedModel, Accelerator.CPU)) {
+            activeRuntime = MlRuntimeKind.LITERT_CPU
             fallbackReason = null
             return activeRuntime
         }
 
-        // 2. Fall back cleanly to LiteRT CPU (XNNPACK)
-        if (tryLoad(env, stagedModel, Accelerator.CPU)) {
-            activeRuntime = MlRuntimeKind.LITERT_CPU
+        // 2. Only probe GPU when explicitly enabled and an EGL context is current on this thread.
+        if (preferGpu && hasCurrentEglContext() && tryLoad(env, stagedModel, Accelerator.GPU)) {
+            activeRuntime = MlRuntimeKind.LITERT_GPU
             fallbackReason = null
             return activeRuntime
         }
@@ -136,6 +140,10 @@ class LiteRtSurfaceClassifier(
     override fun close() {
         releaseNativeResources()
     }
+
+    private fun hasCurrentEglContext(): Boolean = runCatching {
+        EGL14.eglGetCurrentContext() != EGL14.EGL_NO_CONTEXT
+    }.getOrDefault(false)
 
     companion object {
         const val DEFAULT_MODEL_ASSET = "roadeye_surface_classifier.tflite"
