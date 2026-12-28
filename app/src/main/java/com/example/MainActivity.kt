@@ -79,14 +79,22 @@ class MainActivity : ComponentActivity() {
             liveIslandExpanded = true
         }
 
+        val shouldPlayStorySplash = !launchedFromLiveIsland &&
+            !StorySplashSessionGate.hasPlayedInProcess &&
+            !isSystemReduceMotionEnabled(this)
+
         splashScreen.setKeepOnScreenCondition {
-            !launchedFromLiveIsland && !viewModel.isInitialReady.value
+            !launchedFromLiveIsland && !shouldPlayStorySplash && !viewModel.isInitialReady.value
         }
         splashScreen.setOnExitAnimationListener { splashScreenView ->
             try {
+                if (launchedFromLiveIsland || shouldPlayStorySplash) {
+                    splashScreenView.remove()
+                    return@setOnExitAnimationListener
+                }
                 val rootView = splashScreenView.view
                 val iconView = runCatching { splashScreenView.iconView }.getOrNull()
-                if (launchedFromLiveIsland || iconView == null || rootView.height <= 0) {
+                if (iconView == null || rootView.height <= 0) {
                     splashScreenView.remove()
                     return@setOnExitAnimationListener
                 }
@@ -147,16 +155,18 @@ class MainActivity : ComponentActivity() {
             }
 
             RoadEyeNexusTheme(pureOledBlack = uiState.settings.pureOledBlack) {
-                val signedInUser = currentUser
-                if (signedInUser == null) {
-                    RoadEyeAuthScreen(
-                        onAuthSuccess = {
-                            currentUser = auth.currentUser
-                        },
-                    )
-                } else {
-                    key(signedInUser.uid) {
-                        LaunchedEffect(signedInUser.uid) {
+                var showStorySplash by remember { mutableStateOf(shouldPlayStorySplash) }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val signedInUser = currentUser
+                    if (signedInUser == null) {
+                        RoadEyeAuthScreen(
+                            onAuthSuccess = {
+                                currentUser = auth.currentUser
+                            },
+                        )
+                    } else {
+                        key(signedInUser.uid) {
+                            LaunchedEffect(signedInUser.uid) {
                             viewModel.bindCloudUser(signedInUser.uid, signedInUser.email)
                         }
                         RoadEyeCockpitScreen(
@@ -183,6 +193,7 @@ class MainActivity : ComponentActivity() {
                             onReportCommunityHazard = viewModel::reportCommunityHazard,
                             onOnDeviceMlChanged = viewModel::setOnDeviceMlEnabled,
                             onResetMlBaseline = viewModel::resetMlBaseline,
+                            onRunMlEvaluation = viewModel::runMlEvaluation,
                             onToggleStream = viewModel::toggleStreaming,
                             onRefreshDevices = viewModel::refreshHardwareAndDevices,
                             onSelectObd2Device = viewModel::connectObd2Device,
@@ -219,6 +230,17 @@ class MainActivity : ComponentActivity() {
                                     onBeforeSignOut = { viewModel.onCloudSignOut() },
                                     onSignOutComplete = { currentUser = null },
                                 )
+                            },
+                        )
+                        }
+                    }
+
+                    if (showStorySplash) {
+                        RoadEyeStorySplashOverlay(
+                            pureOledBlack = uiState.settings.pureOledBlack,
+                            onFinished = {
+                                StorySplashSessionGate.hasPlayedInProcess = true
+                                showStorySplash = false
                             },
                         )
                     }
@@ -317,6 +339,7 @@ fun RoadEyeCockpitScreen(
     onReportCommunityHazard: (String) -> Unit = {},
     onOnDeviceMlChanged: (Boolean) -> Unit = {},
     onResetMlBaseline: () -> Unit = {},
+    onRunMlEvaluation: () -> Unit = {},
     onToggleStream: () -> Unit,
     onRefreshDevices: () -> Unit,
     onSelectObd2Device: (PairedBluetoothDevice) -> Unit,
@@ -676,6 +699,7 @@ fun RoadEyeCockpitScreen(
                                     OnDeviceMlCard(
                                         mlState = uiState.onDeviceMlState,
                                         onResetBaseline = onResetMlBaseline,
+                                        onRunEvaluation = onRunMlEvaluation,
                                     )
                                 }
                             }

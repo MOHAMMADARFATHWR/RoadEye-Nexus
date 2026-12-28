@@ -252,6 +252,10 @@ class TelemetrySessionController private constructor(context: Context) {
         onDeviceMlManager.resetBaseline()
     }
 
+    fun runMlEvaluation() {
+        onDeviceMlManager.runSelfEvaluation()
+    }
+
     fun previewVoiceAlert(): Boolean {
         controllerScope.launch {
             preferencesRepository.setVoiceAlertsEnabled(true)

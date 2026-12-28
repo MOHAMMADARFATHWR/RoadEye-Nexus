@@ -82,4 +82,8 @@
     <string name="voice_cat_braking">Braking</string>
     <string name="voice_cat_hardware">Links</string>
     <string name="voice_cat_community">Radar</string>
+    <string name="splash_brand_title">ROADEYE NEXUS</string>
+    <string name="splash_brand_tagline">ROAD · SENSORS · INTELLIGENCE</string>
+    <string name="splash_skip_hint">Tap to skip</string>
+    <string name="splash_skip_cd">Skip intro animation</string>
 </resources>

@@ -86,10 +86,14 @@ data class OnDeviceMlState(
     val inferenceLatencyMs: Float = 0f,
     val p50LatencyMs: Float = 0f,
     val p95LatencyMs: Float = 0f,
+    val avgLatencyMs: Float = 0f,
+    val totalLatencySamples: Int = 0,
     val confidenceMargin: Float = 1f,
     val isUncertain: Boolean = false,
+    val uncertainCount: Long = 0L,
     val totalInferences: Long = 0L,
     val fallbackReason: String? = null,
+    val evaluationReport: MlEvaluationReport? = null,
 )
 
 data class LatencyPercentiles(
@@ -155,11 +159,57 @@ data class MlEvaluationReport(
     val macroF1: Float,
     val perClass: List<PerClassMetric>,
     val confusionMatrix: List<List<Int>>,
+    val datasetLabel: String = "SYNTHETIC PROBE SET",
+    val avgProbeLatencyMs: Float = 0f,
+    val evaluatedAtMs: Long = 0L,
 )
 
 object RoadEyeMlEvaluator {
     const val UNCERTAIN_CONFIDENCE_THRESHOLD = 0.55f
     const val UNCERTAIN_MARGIN_THRESHOLD = 0.15f
+    const val SYNTHETIC_DATASET_LABEL = "SYNTHETIC PROBE SET"
+
+    /**
+     * Deterministic 16-probe synthetic feature set (4 probes per surface regime) used for
+     * repeatable in-app runtime sanity checks. Never presented as a labeled real-road corpus.
+     */
+    val SYNTHETIC_BENCHMARK_PROBES: List<Pair<SurfaceMlLabel, FloatArray>> = listOf(
+        // SMOOTH (4)
+        SurfaceMlLabel.SMOOTH to floatArrayOf(0.06f, 0.04f, 0.03f, 0.03f, 0.55f, 0.25f, 0.18f, 0.18f),
+        SurfaceMlLabel.SMOOTH to floatArrayOf(0.08f, 0.06f, 0.05f, 0.04f, 0.40f, 0.30f, 0.20f, 0.20f),
+        SurfaceMlLabel.SMOOTH to floatArrayOf(0.11f, 0.09f, 0.08f, 0.06f, 0.72f, 0.35f, 0.24f, 0.22f),
+        SurfaceMlLabel.SMOOTH to floatArrayOf(0.05f, 0.03f, 0.04f, 0.02f, 0.25f, 0.22f, 0.16f, 0.15f),
+        // MODERATE (4)
+        SurfaceMlLabel.MODERATE to floatArrayOf(0.35f, 0.28f, 0.26f, 0.22f, 0.48f, 0.52f, 0.42f, 0.38f),
+        SurfaceMlLabel.MODERATE to floatArrayOf(0.38f, 0.32f, 0.30f, 0.25f, 0.50f, 0.55f, 0.45f, 0.42f),
+        SurfaceMlLabel.MODERATE to floatArrayOf(0.42f, 0.36f, 0.33f, 0.28f, 0.58f, 0.58f, 0.48f, 0.44f),
+        SurfaceMlLabel.MODERATE to floatArrayOf(0.32f, 0.26f, 0.24f, 0.20f, 0.36f, 0.48f, 0.40f, 0.35f),
+        // ROUGH (4)
+        SurfaceMlLabel.ROUGH to floatArrayOf(0.92f, 0.48f, 0.68f, 0.60f, 0.42f, 0.78f, 0.62f, 0.48f),
+        SurfaceMlLabel.ROUGH to floatArrayOf(0.95f, 0.52f, 0.72f, 0.65f, 0.45f, 0.80f, 0.65f, 0.50f),
+        SurfaceMlLabel.ROUGH to floatArrayOf(1.05f, 0.56f, 0.78f, 0.70f, 0.52f, 0.84f, 0.68f, 0.52f),
+        SurfaceMlLabel.ROUGH to floatArrayOf(0.84f, 0.44f, 0.62f, 0.54f, 0.38f, 0.74f, 0.58f, 0.46f),
+        // HAZARD_SPIKE (4)
+        SurfaceMlLabel.HAZARD_SPIKE to floatArrayOf(0.85f, 1.45f, 1.40f, 0.90f, 0.50f, 0.85f, 0.70f, 1.25f),
+        SurfaceMlLabel.HAZARD_SPIKE to floatArrayOf(1.10f, 1.65f, 1.55f, 1.05f, 0.60f, 0.92f, 0.78f, 1.38f),
+        SurfaceMlLabel.HAZARD_SPIKE to floatArrayOf(0.75f, 1.32f, 1.28f, 0.82f, 0.44f, 0.78f, 0.66f, 1.18f),
+        SurfaceMlLabel.HAZARD_SPIKE to floatArrayOf(1.25f, 1.85f, 1.75f, 1.18f, 0.68f, 0.98f, 0.82f, 1.48f),
+    )
+
+    fun runSelfEvaluation(
+        inferFn: (FloatArray) -> FloatArray = RoadEyeSurfaceModelWeights::inferFallback,
+        evaluatedAtMs: Long = System.currentTimeMillis(),
+    ): MlEvaluationReport {
+        val t0 = System.nanoTime()
+        val base = evaluate(samples = SYNTHETIC_BENCHMARK_PROBES, inferFn = inferFn)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000f
+        val avgProbeMs = if (base.totalSamples > 0) elapsedMs / base.totalSamples.toFloat() else 0f
+        return base.copy(
+            datasetLabel = SYNTHETIC_DATASET_LABEL,
+            avgProbeLatencyMs = avgProbeMs,
+            evaluatedAtMs = evaluatedAtMs,
+        )
+    }
 
     fun confidenceMargin(probabilities: List<SurfaceClassProbability>): Float {
         if (probabilities.isEmpty()) return 0f

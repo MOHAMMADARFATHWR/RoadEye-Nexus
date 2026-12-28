@@ -1,5 +1,10 @@
 <div align="center">
 
+<img src="public/assets/readme/roadeye-logo.png" alt="RoadEye Nexus Logo" width="112" height="112" />
+
+<br />
+<br />
+
 <img src="public/assets/readme/hero-banner.svg" alt="RoadEye Nexus Animated Telemetry Cockpit Banner" width="100%" />
 
 <br />
@@ -9,11 +14,11 @@
 [![Android API](https://img.shields.io/badge/Android-API_26--36-00E676?style=for-the-badge&logo=android&logoColor=002110)](#live-island-platform-compatibility)
 [![LiteRT](https://img.shields.io/badge/LiteRT-2.3.0_Local_ML-00E5FF?style=for-the-badge&logo=tensorflow&logoColor=001F26)](#on-device-ml-engine)
 [![Firebase Firestore](https://img.shields.io/badge/Firestore-6_Collections-FFCA28?style=for-the-badge&logo=firebase&logoColor=1F1F1F)](#firebase-firestore-sync)
-[![Tests](https://img.shields.io/badge/Tests-85_JVM_%2B_8_Rules_Passing-00E676?style=for-the-badge)](#build-verification)
+[![Tests](https://img.shields.io/badge/Tests-89_JVM_%2B_8_Rules_Passing-00E676?style=for-the-badge)](#build-verification)
 
 <br />
 
-[**Explore Features**](#-whats-new) · [**Sprint 1 Report**](PHASE2_SPRINT1_REPORT.md) · [**Screenshots**](#-screenshots) · [**On-Device ML**](#on-device-ml-engine) · [**Voice Hazard Radar**](#community-hazard-voice-radar) · [**Firestore Schema**](#firebase-firestore-sync) · [**UDP Protocol**](#-udp-json-payload-schema-port-5005) · [**Build & Test**](#build-verification)
+[**Explore Features**](#-whats-new) · [**Sprint 1**](PHASE2_SPRINT1_REPORT.md) · [**Sprint 2**](PHASE2_SPRINT2_REPORT.md) · [**Screenshots**](#-screenshots) · [**On-Device ML**](#on-device-ml-engine) · [**Voice Hazard Radar**](#community-hazard-voice-radar) · [**Firestore Schema**](#firebase-firestore-sync) · [**Build & Test**](#build-verification)
 
 </div>
 
@@ -54,10 +59,10 @@
 | Area | Status | Highlights & Evidence |
 | :--- | :---: | :--- |
 | **Sprint 1 — Trip Recovery & Data Integrity** | **Verified** | Non-destructive Room `v1 → v2` migration (`MIGRATION_1_2`), periodic active trip checkpoints (`active_trip_checkpoints`), automatic crash/termination recovery, duplicate-upload guard (synced trips cannot be re-queued), interrupted `SYNCING` lease recovery, SHA-256 payload checksum verification, and JSON + RFC-4180 **CSV** exports on the **Trips** tab. Full breakdown in [`PHASE2_SPRINT1_REPORT.md`](PHASE2_SPRINT1_REPORT.md). |
-| **Edge AI Latency & Evaluation** | **Foundation Complete** | Real `SystemClock` P50/P95 latency ring buffer (`MlLatencyTracker`), confidence margin & uncertainty gating (`RoadEyeMlEvaluator`), and per-class Precision/Recall/F1 + confusion matrix engine. See [`ML_EVALUATION.md`](ML_EVALUATION.md) (on-device labeled road dataset & INT8 benchmarking remain pending on physical hardware). |
+| **Sprint 2 — ML Evaluation Dashboard & UDP Metrics** | **Verified** | Expandable dashboard inside **On-Device ML Engine** showing live P50/P95/AVG latency, uncertainty count, per-class Precision/Recall/F1, and a 4×4 confusion matrix on a deterministic 16-probe synthetic self-check, plus live UDP **DROPPED**, **LOSS %**, and **JITTER** readouts and LiteRT CPU (XNNPACK) default fixing background `libEGL` errors. Full breakdown in [`PHASE2_SPRINT2_REPORT.md`](PHASE2_SPRINT2_REPORT.md). |
 | **Hazard Freshness & Clustering** | **Foundation Complete** | 48-hour half-life freshness decay, confidence scoring, `UNVERIFIED` / `CORROBORATED` / `VERIFIED` tiers, and 75 m duplicate clustering (`CommunityHazardSpatial`). |
 | **OBD-II Diagnostics** | **Foundation Complete** | Mode `01` supported-PID bitmask discovery (`parseSupportedPids`), DTC system categorization, and structured `Obd2DiagnosticReport` generation. |
-| **Telemetry Reliability & CI** | **Foundation Complete** | Real UDP packet-loss, consecutive-error, and EMA inter-packet jitter metrics (`UdpTelemetryStreamer`) plus GitHub Actions CI ([`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)). |
+| **CI Pipeline** | **Foundation Complete** | GitHub Actions workflow ([`.github/workflows/android-ci.yml`](.github/workflows/android-ci.yml)) running build, tests, and lint. |
 | **Pending Physical-Device Milestones** | **Planned** | Labeled real-road ML corpus, INT8 quantization Macrobenchmark, map-based hazard history, vehicle health history UI, Android Auto eligibility review, and crash reporting. |
 
 ---
@@ -280,8 +285,8 @@ while True:
 # Build debug APK
 gradle :app:assembleDebug
 
-# Run all 85 JVM unit & Robolectric Compose/Room/Service tests
-# (TripRecovery, Roadmap, OnDeviceMl, CommunityHazard, FirestoreRelation, LiveIsland, Core)
+# Run all 89 JVM unit & Robolectric Compose/Room/Service tests
+# (MlEvalDashboard, TripRecovery, Roadmap, OnDeviceMl, CommunityHazard, FirestoreRelation, LiveIsland, Core)
 gradle :app:testDebugUnitTest
 
 # Run Android Lint checks

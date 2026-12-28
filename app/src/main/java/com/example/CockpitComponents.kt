@@ -901,9 +901,15 @@ fun UdpDiagnosticsCard(
         accentColor = ElectricCyan,
         modifier = modifier.testTag("udp_diagnostics_card"),
         trailingBadge = {
+            val linkColor = when {
+                !streamerStatus.isStreaming -> ElectricCyan
+                streamerStatus.consecutiveErrors >= 3 -> AlertCrimson
+                streamerStatus.lossRatePct >= 1f || streamerStatus.consecutiveErrors > 0 -> AmberTelemetry
+                else -> SignalEmerald
+            }
             LiveBeaconStatusPill(
                 label = if (streamerStatus.isStreaming) "${streamerStatus.lastPacketBytes} B LIVE" else "5005 IDLE",
-                color = if (streamerStatus.isStreaming) SignalEmerald else ElectricCyan,
+                color = linkColor,
                 active = streamerStatus.isStreaming,
             )
         },
@@ -928,6 +934,80 @@ fun UdpDiagnosticsCard(
                 label = "TARGET",
                 value = streamerStatus.targetEndpoint.ifBlank { "Standby" },
                 modifier = Modifier.weight(1f),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("udp_reliability_metrics"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val dropColor = when {
+                streamerStatus.consecutiveErrors >= 3 -> AlertCrimson
+                streamerStatus.packetsDropped > 0L -> AmberTelemetry
+                else -> SignalEmerald
+            }
+            val lossColor = when {
+                streamerStatus.lossRatePct >= 5f -> AlertCrimson
+                streamerStatus.lossRatePct >= 1f -> AmberTelemetry
+                else -> SignalEmerald
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "DROPPED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+                Text(
+                    text = streamerStatus.packetsDropped.toString(),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = dropColor,
+                    maxLines = 1,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "LOSS %",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f%%", streamerStatus.lossRatePct),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = lossColor,
+                    maxLines = 1,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "JITTER",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                )
+                Text(
+                    text = String.format(Locale.US, "%.1f ms", streamerStatus.avgInterPacketJitterMs),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (streamerStatus.avgInterPacketJitterMs >= 15f) AmberTelemetry else ElectricCyan,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        if (streamerStatus.consecutiveErrors > 0) {
+            Text(
+                text = "Consecutive send errors: ${streamerStatus.consecutiveErrors}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (streamerStatus.consecutiveErrors >= 3) AlertCrimson else AmberTelemetry,
             )
         }
 

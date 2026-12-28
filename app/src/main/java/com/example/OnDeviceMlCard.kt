@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.HorizontalDivider
@@ -27,9 +30,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +68,9 @@ fun OnDeviceMlCard(
     mlState: OnDeviceMlState,
     onResetBaseline: () -> Unit,
     modifier: Modifier = Modifier,
+    onRunEvaluation: () -> Unit = {},
 ) {
+    var showEvaluation by remember { mutableStateOf(false) }
     val runtimeColor = when (mlState.runtime) {
         MlRuntimeKind.LITERT_GPU -> SignalEmerald
         MlRuntimeKind.LITERT_CPU -> ElectricCyan
@@ -283,6 +292,37 @@ fun OnDeviceMlCard(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
+        }
+
+        TextButton(
+            onClick = { showEvaluation = !showEvaluation },
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("ml_eval_toggle_button"),
+        ) {
+            Icon(
+                imageVector = if (showEvaluation) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = "Toggle ML evaluation dashboard",
+                tint = ElectricCyan,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (showEvaluation) "Hide Evaluation & Latency" else "Evaluation & Latency Dashboard",
+                style = MaterialTheme.typography.labelMedium,
+                color = ElectricCyan,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        AnimatedVisibility(visible = showEvaluation) {
+            MlEvaluationDashboardPanel(
+                mlState = mlState,
+                onRunEvaluation = onRunEvaluation,
+            )
         }
 
         Text(

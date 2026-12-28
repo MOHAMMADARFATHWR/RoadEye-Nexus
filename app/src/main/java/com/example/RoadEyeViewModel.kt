@@ -309,6 +309,10 @@ class RoadEyeViewModel(application: Application) :
         controller.resetMlBaseline()
     }
 
+    fun runMlEvaluation() {
+        controller.runMlEvaluation()
+    }
+
     fun acknowledgeLiveIslandAlert() {
         controller.acknowledgeLiveIslandAlert()
     }

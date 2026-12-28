@@ -54,6 +54,7 @@ class OnDeviceMlManager(context: Context) {
     var onHazardDetected: ((SurfaceMlLabel, Float, Int, TelemetrySnapshot, Long) -> Unit)? = null
 
     private var totalInferences: Long = 0L
+    private var uncertainCount: Long = 0L
 
     private val _state = MutableStateFlow(OnDeviceMlState())
     val state: StateFlow<OnDeviceMlState> = _state.asStateFlow()
@@ -137,8 +138,10 @@ class OnDeviceMlManager(context: Context) {
                 ?: SurfaceClassProbability(SurfaceMlLabel.SMOOTH, 1f)
             val margin = RoadEyeMlEvaluator.confidenceMargin(probs)
             val uncertain = RoadEyeMlEvaluator.isUncertainPrediction(best.probability, margin)
+            if (uncertain) uncertainCount++
             val anomaly = anomalyDetector.evaluate(features, snapshot)
             totalInferences++
+            val existingReport = _state.value.evaluationReport
 
             _state.value = OnDeviceMlState(
                 enabled = true,
@@ -156,10 +159,14 @@ class OnDeviceMlManager(context: Context) {
                 inferenceLatencyMs = latencyMs,
                 p50LatencyMs = latencyStats.p50Ms,
                 p95LatencyMs = latencyStats.p95Ms,
+                avgLatencyMs = latencyStats.avgMs,
+                totalLatencySamples = latencyStats.sampleCount,
                 confidenceMargin = margin,
                 isUncertain = uncertain,
+                uncertainCount = uncertainCount,
                 totalInferences = totalInferences,
                 fallbackReason = classifier.fallbackReason,
+                evaluationReport = existingReport,
             )
 
             if (!uncertain && shouldAutoReportHazard(
@@ -183,9 +190,25 @@ class OnDeviceMlManager(context: Context) {
         }
     }
 
+    fun runSelfEvaluation() {
+        ensureInitializedAsync()
+        mlScope.launch {
+            val runtime = classifier.initialize()
+            val report = RoadEyeMlEvaluator.runSelfEvaluation(
+                inferFn = { features -> classifier.infer(features) },
+            )
+            _state.value = _state.value.copy(
+                runtime = if (isEnabled) runtime else MlRuntimeKind.DISABLED,
+                fallbackReason = classifier.fallbackReason,
+                evaluationReport = report,
+            )
+        }
+    }
+
     fun resetBaseline() {
         anomalyDetector.reset()
         latencyTracker.reset()
+        uncertainCount = 0L
         lastHazardReportAtMs = 0L
         _state.value = _state.value.copy(
             anomalyScore = 0,
@@ -194,6 +217,11 @@ class OnDeviceMlManager(context: Context) {
             drivingStyle = DrivingStyleClass.CALIBRATING,
             baselineProgress = 0f,
             baselineSampleCount = 0,
+            p50LatencyMs = 0f,
+            p95LatencyMs = 0f,
+            avgLatencyMs = 0f,
+            totalLatencySamples = 0,
+            uncertainCount = 0L,
         )
     }
 
